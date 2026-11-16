@@ -1,4 +1,38 @@
 # Sécurité (cahier chap. 10, annexe C S-01 à S-30)
 Principes : aucune confiance implicite, deux verrous indépendants, moindre privilège.
-Suivi des exigences S-01…S-30 : table à compléter à chaque étape (statut : fait et testé / fait non testé / simulé / non fait).
-Étape 0 : S-24 (pas de données réelles, DEMO_MODE=false), S-06 (pas de secret dans le dépôt) : en place (hooks, .gitignore, CI). Les autres exigences sont non faites.
+Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · **S** simulé · **—** non fait.
+
+## État à l'Étape 1
+| Réf. | Exigence (résumé) | Statut | Preuve / remarque |
+|---|---|---|---|
+| S-01 | 2FA obligatoire ; clé matérielle pour rôles sensibles | É (TOTP) / — (WebAuthn) | AuthController, tests Pest écrits ; WebAuthn non fait |
+| S-02 | Permission vérifiée côté serveur | É | RequirePermission ; calcul des permissions effectives testé en base (T6) |
+| S-03 | RLS activée, forcée, échec fermé | **T** | `infra/tests/db/run.sh` T1–T4 : 10 tables, test de mutation (RLS affaiblie => 9 échecs) |
+| S-04 | Compte applicatif non propriétaire, sans contournement | **T** | T4 : ni superuser ni BYPASSRLS, 0 table possédée, DISABLE/NO FORCE/row_security=off refusés |
+| S-05 | Chiffrement champs/fichiers/sauvegardes | — | TOTP via Crypt (provisoire, D-017) |
+| S-06 | Clés KMS/HSM | — | |
+| S-07 | Clés de signature non exportables | — | Étape 3 |
+| S-08 | Identité cryptographique des appareils, approbation, révocation | partiel | Approbation et révocation **T** ; paire de clés/attestation non faits |
+| S-09 | Quarantaine d'appareil révoqué | partiel | Jetons révoqués **T** ; quarantaine des opérations : Étape 4 |
+| S-10 | Anti-rejeu | partiel | Réutilisation de jeton de renouvellement **T** ; opérations de synchro : Étape 4 |
+| S-11 | Pas de « dernière modification gagnante » | — | Étape 4 |
+| S-12 | Acte inscrit immuable | — | Étape 2 |
+| S-13 | Séparation des tâches ; habilitation nominative pour tous, super-admin compris | **T** (permissions) | T6 ; la séparation créer ≠ valider ≠ signer s'applique aux dossiers (Étape 2) |
+| S-14 | Audit ajout seul, chaîné, copie externe, ≥ 10 ans | partiel | Chaîne, concurrence, altération/suppression détectées **T** ; copie SIEM/WORM, ancrage : — (D-020) |
+| S-15 | Motif de consultation nominative | É | Intergiciel ; liste fermée de motifs |
+| S-16 | Accès d'urgence (break-glass) | — | |
+| S-17 | ClamAV, liens signés | — | Étape 3 |
+| S-18 | Limitation de débit, anti-énumération | É | `throttle` sur routes d'authentification ; réponse identique inconnu/mauvais mot de passe (test Pest écrit) |
+| S-19 | OWASP ASVS 2/3 | — | Évaluation à l'Étape 9 |
+| S-20 | Pas de crypto/authentification maison | respecté, à revoir | Jetons = `random_bytes` + SHA-256 ; fonctions SQL de session : relecture sécurité demandée (D-010) |
+| S-21 | Dépendances épinglées, SBOM | — | `composer.lock` à générer (bootstrap) |
+| S-22 | Revue de code ; tests d'isolation en CI | partiel | Job CI `database` écrit ; passage local **T** |
+| S-23 | Test d'intrusion externe | — | Avant pilote |
+| S-24 | Aucune donnée réelle hors prod / démo en prod | **T**/É | Aucune donnée de démonstration livrée ; garde DEMO_MODE écrite |
+| S-25–S-27 | WAF, VPN, supervision, sauvegardes immuables | — | Infrastructure |
+| S-28 | AIPD / APDPVP | — | Décision humaine |
+| S-29 | Pas de contenu sensible en SMS | — | Étape 5 |
+| S-30 | Pas de donnée personnelle superflue dans les journaux | partiel | Audit sans mot de passe/jeton/code ; à vérifier sur journaux applicatifs |
+
+## Limites connues
+Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.

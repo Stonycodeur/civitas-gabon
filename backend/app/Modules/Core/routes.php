@@ -1,0 +1,33 @@
+<?php
+use App\Modules\Establishments\Http\EstablishmentController as Est;
+use App\Modules\Iam\Http\AuthController;
+use App\Modules\Iam\Http\DeviceController;
+use App\Modules\Iam\Http\SetupController;
+use App\Modules\Territories\Http\TerritoryController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('api/v1')->middleware('api')->group(function () {
+    Route::get('setup/status', [SetupController::class, 'status']);
+    Route::post('setup/first-run', [SetupController::class, 'firstRun'])->middleware('throttle:5,1');
+    Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
+
+    Route::middleware(['auth:civitas', 'ctx'])->group(function () {
+        Route::post('auth/logout', [AuthController::class, 'logout']);
+        Route::get('auth/me', [AuthController::class, 'me']);
+        Route::post('auth/password', [AuthController::class, 'changePassword'])->name('auth.password');
+
+        Route::get('territories/tree', [TerritoryController::class, 'tree']);
+        Route::post('territories/import', [TerritoryController::class, 'import'])->middleware('perm:est.create');
+
+        Route::get('establishments', [Est::class, 'index']);
+        Route::get('establishments/{id}', [Est::class, 'show'])->whereUuid('id');
+        Route::post('establishments', [Est::class, 'store'])->middleware('perm:est.create');
+        Route::post('establishments/{id}/activate', [Est::class, 'activate'])->whereUuid('id')->middleware('perm:est.update');
+        Route::post('establishments/{id}/suspend', [Est::class, 'suspend'])->whereUuid('id')->middleware('perm:est.suspend');
+        Route::post('establishments/{id}/close', [Est::class, 'close'])->whereUuid('id')->middleware('perm:est.suspend');
+        Route::post('establishments/{id}/admins', [Est::class, 'createAdmin'])->whereUuid('id')->middleware('perm:est.admins.manage');
+
+        Route::post('devices/{id}/revoke', [DeviceController::class, 'revoke'])->whereUuid('id')->middleware('perm:devices.revoke');
+    });
+});
