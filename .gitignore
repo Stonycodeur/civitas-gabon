@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+vendor/
+node_modules/
+storage/*.key
+build/
+.dart_tool/
+*.apk
+.idea/
+.vscode/
+*.log

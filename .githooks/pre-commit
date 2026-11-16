@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# Détection basique de secrets avant commit (complétée par gitleaks en CI).
+PATTERN='(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|(password|secret|token|api_key)[[:space:]]*[=:][[:space:]]*['"'"'"][^'"'"'"]{8,})'
+if git diff --cached --name-only | grep -E '(^|/)\.env$' >/dev/null; then
+  echo "BLOQUÉ : un fichier .env est indexé."; exit 1; fi
+if git diff --cached -U0 -- . ':!.githooks' ':!.env.example' ':!docs' | grep -E '^\+' | grep -v '\${' | grep -Ei "$PATTERN" >/dev/null; then
+  echo "BLOQUÉ : motif ressemblant à un secret détecté. Corrigez la cause, ne contournez pas."; exit 1; fi
+exit 0

@@ -1,0 +1,26 @@
+name: CI
+on:
+  push: { branches: [main, "feature/**"] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+  structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier les fichiers obligatoires
+        run: |
+          for f in README.md SECURITY.md LICENSE docs/DECISIONS.md docs/ARCHITECTURE.md docs/SECURITY.md .env.example docker-compose.yml; do
+            test -f "$f" || { echo "Manquant: $f"; exit 1; }; done
+      - name: Aucun .env versionné
+        run: "! git ls-files | grep -E '(^|/)\\.env$'"
+  # À activer à l'Étape 1 (backend initialisé) :
+  # backend: Pest + PHPStan/Larastan + Pint sur PostgreSQL 17 (tests RLS avec comptes applicatifs réels)
+  # mobile: flutter analyze + flutter test
