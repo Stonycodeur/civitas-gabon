@@ -3,6 +3,8 @@ namespace App\Modules\Core;
 
 use App\Modules\Core\Http\Middleware\RequirePermission;
 use App\Modules\Core\Http\Middleware\SetDatabaseContext;
+use App\Modules\Crypto\Kms;
+use App\Modules\Crypto\SimulatedKms;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +16,8 @@ class CoreServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // ⚠ Simulateur de KMS : refusé en production (cahier 18.2 : KMS/HSM national à raccorder).
+        $this->app->singleton(Kms::class, fn () => new SimulatedKms((string) config('civitas.kms_sim_key'), app()->environment('production')));
         $pg = config('database.connections.pgsql');
         // Connexion « migrator » : compte distinct, réservé aux migrations.
         config(['database.connections.migrator' => array_merge($pg, [

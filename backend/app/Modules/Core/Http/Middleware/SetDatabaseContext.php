@@ -23,6 +23,7 @@ class SetDatabaseContext
         DB::beginTransaction();
         try {
             DB::select("select set_config('app.est_path', ?, true)", [$user->establishment_path]);
+            DB::select("select set_config('app.user_id', ?, true)", [$user->id]);   // utilisé par les déclencheurs (droits, séparation des tâches)
 
             // Accès nominatif transversal : permission explicite + motif d'une liste fermée + journalisation.
             if ($motive = $request->header('X-Access-Motive')) {

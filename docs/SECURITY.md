@@ -34,5 +34,15 @@ Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · *
 | S-29 | Pas de contenu sensible en SMS | — | Étape 5 |
 | S-30 | Pas de donnée personnelle superflue dans les journaux | partiel | Audit sans mot de passe/jeton/code ; à vérifier sur journaux applicatifs |
 
+## Mises à jour — Étape 2
+| Réf. | Statut | Preuve / remarque |
+|---|---|---|
+| S-05 | partiel | Chiffrement AES-256-GCM par enveloppe + index aveugle : **T** (18 tests autonomes). Branchement en base via contrôleur : É. KMS **simulé** (D-030). Disques/sauvegardes/SQLCipher : — |
+| S-11/S-12 | S-12 **T** | Actes en ajout seul (déclencheurs + privilèges, même superutilisateur) ; rectification = nouvelle version, numéro conservé, version 1 intacte (T12b, T15, mutation détectée) |
+| S-13 | **T** | Créer ≠ instruire ≠ approuver ≠ inscrire ; habilitation légale valide exigée ; super-admin sans permission d'état civil (T6, T12) |
+| S-15 | **T** (base) | `read_birth_content` : motif d'une liste fermée, droit vérifié, journalisation ; SELECT direct du contenu refusé (T14, mutation détectée) |
+| S-02 | **T** (base) | Droits appliqués par les déclencheurs, indépendamment du code appelant |
+| S-24 | T | Aucune donnée de démonstration livrée |
+
 ## Limites connues
 Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.

@@ -13,13 +13,17 @@ mig() { PGPASSWORD=$MIG_PW psql -U civitas_migrator -d $DB -v ON_ERROR_STOP=1 -q
 app() { local p=$1 n=$2; shift 2
   { echo "BEGIN;"; [ "$p" != "-" ] && echo "SET LOCAL app.est_path = '$p';"; [ "$n" = 1 ] && echo "SET LOCAL app.nominative_scope = 'descendants';"; echo "$*"; echo "COMMIT;"; } \
   | PGPASSWORD=$APP_PW psql -U civitas_app -d $DB -qtAX -v ON_ERROR_STOP=1 -f - 2>&1; }
+# appu <chemin|-> <nominatif 0|1> <user_id> <sql> : comme app(), avec l'utilisateur authentifié (app.user_id)
+appu() { local p=$1 n=$2 u=$3; shift 3
+  { echo "BEGIN;"; [ "$p" != "-" ] && echo "SET LOCAL app.est_path = '$p';"; [ "$n" = 1 ] && echo "SET LOCAL app.nominative_scope = 'descendants';"; echo "SET LOCAL app.user_id = '$u';"; echo "$*"; echo "COMMIT;"; } \
+  | PGPASSWORD=$APP_PW psql -U civitas_app -d $DB -qtAX -v ON_ERROR_STOP=1 -f - 2>&1; }
 eq()  { if [ "$3" = "$2" ]; then PASS=$((PASS+1)); echo "  ok   $1"; else FAIL=$((FAIL+1)); echo "  FAIL $1 (attendu '$2', obtenu '$3')"; fi; }
 err() { if echo "$3" | grep -qi -- "$2"; then PASS=$((PASS+1)); echo "  ok   $1"; else FAIL=$((FAIL+1)); echo "  FAIL $1 (erreur attendue '$2', obtenu '$3')"; fi; }
 
 echo "== Préparation de la base"
 DB_OVERRIDE=postgres sup -c "DROP DATABASE IF EXISTS $DB" -c "DROP ROLE IF EXISTS civitas_app" -c "DROP ROLE IF EXISTS civitas_migrator" -c "DROP ROLE IF EXISTS civitas_auth" -c "CREATE DATABASE $DB" || exit 2
 sup -v migrator_pw="$MIG_PW" -v app_pw="$APP_PW" -f "$SQLDIR/000_roles.sql" -c "ALTER DATABASE $DB OWNER TO civitas_migrator" -c "GRANT ALL ON SCHEMA public TO civitas_migrator" || exit 2
-for f in 001_base 002_security 003_seed_reference 004_grants; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
+for f in 001_base 002_security 003_seed_reference 004_grants 005_civil; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
 H='$argon2id$v=19$m=65536,t=4,p=1$ZmFrZXNhbHQ$ZmFrZWhhc2g'   # empreinte FICTIVE
 
 echo "== Première configuration"
@@ -80,7 +84,7 @@ eq "civitas_app ne possède aucune table" 0 "$(sup -c "SELECT count(*) FROM pg_t
 err "DISABLE ROW LEVEL SECURITY refusé" "must be owner" "$(app gabon 0 "ALTER TABLE iam.users DISABLE ROW LEVEL SECURITY;")"
 err "row_security=off refusé" "row-level security" "$(app gabon 0 "SET row_security = off; SELECT count(*) FROM iam.users;")"
 err "NO FORCE refusé" "must be owner" "$(app gabon 0 "ALTER TABLE iam.users NO FORCE ROW LEVEL SECURITY;")"
-eq "RLS activée ET forcée sur les 10 tables sensibles" 10 "$(sup -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('iam','est','audit') AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity")"
+eq "RLS activée ET forcée sur les 11 tables sensibles (iam, est, audit)" 11 "$(sup -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('iam','est','audit') AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity")"
 eq "toute table avec establishment_path a la RLS forcée" 0 "$(sup -c "SELECT count(*) FROM information_schema.columns col JOIN pg_class c ON c.relname=col.table_name JOIN pg_namespace n ON n.oid=c.relnamespace AND n.nspname=col.table_schema WHERE col.column_name='establishment_path' AND NOT c.relforcerowsecurity")"
 err "jetons inaccessibles au compte applicatif" "permission denied" "$(app gabon 0 "SELECT count(*) FROM iam.refresh_tokens;")"
 err "aucun DELETE pour le compte applicatif" "permission denied" "$(app gabon 1 "DELETE FROM iam.users WHERE email='a1@example.invalid';")"
@@ -163,8 +167,10 @@ eq "établissement suspendu : données conservées" 1 "$(sup -c "SELECT count(*)
 app gabon 0 "UPDATE est.establishments SET status='ACTIF' WHERE code='arr2';" >/dev/null
 eq "établissement réactivé : accès rétabli" 1 "$(auth acc_s)"
 
+source "$(dirname "$0")/step2.sh"
+
 echo "== T9 audit : ajout seul, chaîné, concurrent, altération détectée"
-app gabon.estuaire.libreville.arr1 0 "INSERT INTO audit.logs(user_id,action,resource,motive) VALUES ('$A1','civil.consult','birth','verification');" >/dev/null
+app gabon.estuaire.libreville.arr1 0 "INSERT INTO audit.logs(user_id,action,resource,motive) VALUES ('$A1','test.consult','birth','verification');" >/dev/null
 app gabon.estuaire.libreville.arr2 0 "INSERT INTO audit.logs(user_id,action) VALUES ('$A2','auth.login');" >/dev/null
 err "UPDATE interdit" "permission denied\|ajout seul" "$(app gabon 0 "UPDATE audit.logs SET action='x';")"
 err "DELETE interdit" "permission denied\|ajout seul" "$(app gabon 0 "DELETE FROM audit.logs;")"
@@ -176,10 +182,10 @@ err "déclencheur TRUNCATE (superutilisateur)" "ajout seul" "$(sup -c "TRUNCATE 
 for i in $(seq 1 20); do app - 0 "INSERT INTO audit.logs(action,details) VALUES ('test.concurrent','{\"i\":$i}');" >/dev/null & done; wait
 eq "20 insertions concurrentes : positions continues" t "$(sup -c "SELECT count(*)=max(chain_pos) FROM audit.logs")"
 eq "chaîne intacte" "" "$(app - 0 "SELECT audit.verify_chain();")"
-eq "audit : arr1 ne voit que ses événements" 1 "$(app gabon.estuaire.libreville.arr1 0 "SELECT count(*) FROM audit.logs WHERE action='civil.consult';")"
+eq "audit : arr1 ne voit que ses événements" 1 "$(app gabon.estuaire.libreville.arr1 0 "SELECT count(*) FROM audit.logs WHERE action='test.consult';")"
 eq "audit : arr1 ne voit pas ceux d'arr2" 0 "$(app gabon.estuaire.libreville.arr1 0 "SELECT count(*) FROM audit.logs WHERE action='auth.login';")"
 eq "chemin d'audit rempli depuis le contexte" gabon.estuaire.libreville.arr2 "$(sup -c "SELECT establishment_path FROM audit.logs WHERE action='auth.login'")"
-POS=$(sup -c "SELECT chain_pos FROM audit.logs WHERE action='civil.consult'")
+POS=$(sup -c "SELECT chain_pos FROM audit.logs WHERE action='test.consult'")
 sup -c "SET session_replication_role = replica; UPDATE audit.logs SET motive='falsifie' WHERE chain_pos=$POS;" 
 eq "altération d'une ligne détectée (position exacte)" "$POS" "$(app - 0 "SELECT audit.verify_chain();")"
 sup -c "SET session_replication_role = replica; UPDATE audit.logs SET motive='verification' WHERE chain_pos=$POS;"

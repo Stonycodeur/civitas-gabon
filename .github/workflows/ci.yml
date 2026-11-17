@@ -34,6 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: PGHOST=localhost SUPER_PW=ci_only_password bash infra/tests/db/run.sh
+  # Chiffrement par enveloppe : test autonome (sans Laravel ni base).
+  crypto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.4", extensions: "openssl, mbstring" }
+      - run: php backend/tests/Standalone/envelope_test.php
   # ⚠ Job NON VÉRIFIÉ à la date de l'Étape 1 (Composer indisponible dans l'environnement de génération) : peut nécessiter des corrections.
   backend:
     runs-on: ubuntu-latest
@@ -64,7 +72,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
-        with: { php-version: "8.4", extensions: "pdo_pgsql, sodium", coverage: pcov }
+        with: { php-version: "8.4", extensions: "pdo_pgsql, sodium, mbstring", coverage: pcov }
+      - run: |
+          echo "KMS_SIM_KEY=$(openssl rand -base64 32)" >> $GITHUB_ENV
+          echo "BLIND_INDEX_KEY=$(openssl rand -base64 32)" >> $GITHUB_ENV
       - run: sh infra/scripts/bootstrap-backend.sh
       - run: sh infra/scripts/db-init.sh
         env: { DB_DATABASE: civitas, DB_MIGRATION_PASSWORD: ci_migrator_password, DB_PASSWORD: ci_app_password }

@@ -7,7 +7,8 @@ Plateforme nationale multisite de gestion municipale, d'état civil et de servic
 |---|---|---|
 | 0 | Fondations (structure, Docker, CI, docs, hooks) | Fait (non exécuté : voir ci-dessous) |
 | 1 | Socle : identité, établissements, RLS, audit chaîné | **Base de données testée (87 tests, PG16)** ; couche Laravel écrite, non exécutée (voir docs/SECURITY.md) |
-| 2–10 | État civil, documents, offline, PWA, … recette | Non fait |
+| 2 | État civil : naissance de bout en bout (règles versionnées, workflow, séparation des tâches, actes immuables, rectification, chiffrement) | **Base : 171 tests exécutés ; chiffrement : 18 tests exécutés** ; contrôleurs/HTTP écrits, non exécutés |
+| 3–10 | Documents, offline, PWA, … recette | Non fait |
 
 ## Structure
 `backend/` Laravel (monolithe modulaire) · `mobile/` Flutter + SQLCipher · `portal/` PWA (Blade, servie par le backend) ·

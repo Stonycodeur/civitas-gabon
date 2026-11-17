@@ -12,3 +12,10 @@
 4. Audit : `audit.logs` en ajout seul ; chaque ligne contient l'empreinte de la précédente ; `audit.verify_chain()` renvoie la première rupture.
 5. Permissions : `iam.effective_permissions()` — une permission « légale » n'est accordée qu'avec une habilitation nominative valide, super-administrateur compris.
 Migrations : `backend/database/sql/000…004` (000 par un superutilisateur, le reste par `civitas_migrator`).
+
+## Étape 2 — naissance de bout en bout
+`DRAFT → SUBMITTED → UNDER_REVIEW ⇄ INCOMPLETE → APPROVED → REGISTERED` (+ `REJECTED`, `CANCELLED`). Chaque transition est validée par le déclencheur
+`civil.birth_workflow()` (droit, habilitation légale, séparation des tâches, motif obligatoire). À l'inscription, `civil.birth_after()` (SECURITY DEFINER)
+crée l'acte sous verrou de registre (numérotation sans trou ni doublon). `civil.birth_acts` est en ajout seul ; une rectification approuvée ajoute une version
+(`supersedes_id`) sans toucher à l'ancienne. Le contenu nominatif est chiffré par l'application (AES-256-GCM, clé par établissement enveloppée par le KMS) ;
+la base ne le restitue que via `civil.read_*_content(id, motif)`. Délais, format de numéro et motifs viennent de `cfg.legal_rules` (versionné, daté, citant le texte).

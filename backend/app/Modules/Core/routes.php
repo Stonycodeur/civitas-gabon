@@ -1,4 +1,5 @@
 <?php
+use App\Modules\Civil\Http\BirthController as Birth;
 use App\Modules\Establishments\Http\EstablishmentController as Est;
 use App\Modules\Iam\Http\AuthController;
 use App\Modules\Iam\Http\DeviceController;
@@ -27,6 +28,17 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
         Route::post('establishments/{id}/suspend', [Est::class, 'suspend'])->whereUuid('id')->middleware('perm:est.suspend');
         Route::post('establishments/{id}/close', [Est::class, 'close'])->whereUuid('id')->middleware('perm:est.suspend');
         Route::post('establishments/{id}/admins', [Est::class, 'createAdmin'])->whereUuid('id')->middleware('perm:est.admins.manage');
+
+        Route::get('civil/births', [Birth::class, 'index']);
+        Route::post('civil/births', [Birth::class, 'store'])->middleware('perm:civil.births.create');
+        Route::get('civil/births/{id}', [Birth::class, 'show'])->whereUuid('id');
+        Route::patch('civil/births/{id}', [Birth::class, 'update'])->whereUuid('id');
+        Route::get('civil/births/{id}/timeline', [Birth::class, 'timeline'])->whereUuid('id');
+        Route::post('civil/births/{id}/content', [Birth::class, 'content'])->whereUuid('id');
+        Route::post('civil/births/{id}/{action}', [Birth::class, 'transition'])->whereUuid('id')->whereIn('action', array_keys(Birth::ACTIONS));
+        Route::post('civil/birth-acts/{id}/content', [Birth::class, 'actContent'])->whereUuid('id');
+        Route::post('civil/rectifications', [Birth::class, 'requestRectification']);
+        Route::post('civil/rectifications/{id}/decision', [Birth::class, 'decideRectification'])->whereUuid('id');
 
         Route::post('devices/{id}/revoke', [DeviceController::class, 'revoke'])->whereUuid('id')->middleware('perm:devices.revoke');
     });
