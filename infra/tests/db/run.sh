@@ -23,7 +23,7 @@ err() { if echo "$3" | grep -qi -- "$2"; then PASS=$((PASS+1)); echo "  ok   $1"
 echo "== Préparation de la base"
 DB_OVERRIDE=postgres sup -c "DROP DATABASE IF EXISTS $DB" -c "DROP ROLE IF EXISTS civitas_app" -c "DROP ROLE IF EXISTS civitas_migrator" -c "DROP ROLE IF EXISTS civitas_auth" -c "CREATE DATABASE $DB" || exit 2
 sup -v migrator_pw="$MIG_PW" -v app_pw="$APP_PW" -f "$SQLDIR/000_roles.sql" -c "ALTER DATABASE $DB OWNER TO civitas_migrator" -c "GRANT ALL ON SCHEMA public TO civitas_migrator" || exit 2
-for f in 001_base 002_security 003_seed_reference 004_grants 005_civil; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
+for f in 001_base 002_security 003_seed_reference 004_grants 005_civil 006_documents; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
 H='$argon2id$v=19$m=65536,t=4,p=1$ZmFrZXNhbHQ$ZmFrZWhhc2g'   # empreinte FICTIVE
 
 echo "== Première configuration"
@@ -168,6 +168,7 @@ app gabon 0 "UPDATE est.establishments SET status='ACTIF' WHERE code='arr2';" >/
 eq "établissement réactivé : accès rétabli" 1 "$(auth acc_s)"
 
 source "$(dirname "$0")/step2.sh"
+source "$(dirname "$0")/step3.sh"
 
 echo "== T9 audit : ajout seul, chaîné, concurrent, altération détectée"
 app gabon.estuaire.libreville.arr1 0 "INSERT INTO audit.logs(user_id,action,resource,motive) VALUES ('$A1','test.consult','birth','verification');" >/dev/null

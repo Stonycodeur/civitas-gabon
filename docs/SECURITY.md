@@ -44,5 +44,14 @@ Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · *
 | S-02 | **T** (base) | Droits appliqués par les déclencheurs, indépendamment du code appelant |
 | S-24 | T | Aucune donnée de démonstration livrée |
 
+## Mises à jour — Étape 3
+| Réf. | Statut | Preuve / remarque |
+|---|---|---|
+| S-07 | partiel | Signature réservée à un officier avec habilitation légale valide et séparation des tâches : **T**. Signature elle-même **simulée** (D-032) ; clés non exportables en HSM : — |
+| S-13 | **T** | Signataire ≠ auteur ≠ approbateur ≠ délivreur ; demande : auteur ≠ instructeur ≠ délivreur (T17–T18, mutations M5–M6 détectées) |
+| S-18 | partiel | Code de vérification de 80 bits, réponse identique si inconnu (**T**) ; `throttle` sur la route publique (É) |
+| S-17 | — | ClamAV, liens signés : non faits (nécessitent les services) |
+| S-12 | **T** | Documents délivrés et signatures en ajout seul (mutation M9 détectée) |
+
 ## Limites connues
 Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.

@@ -19,3 +19,9 @@ Migrations : `backend/database/sql/000…004` (000 par un superutilisateur, le r
 crée l'acte sous verrou de registre (numérotation sans trou ni doublon). `civil.birth_acts` est en ajout seul ; une rectification approuvée ajoute une version
 (`supersedes_id`) sans toucher à l'ancienne. Le contenu nominatif est chiffré par l'application (AES-256-GCM, clé par établissement enveloppée par le KMS) ;
 la base ne le restitue que via `civil.read_*_content(id, motif)`. Délais, format de numéro et motifs viennent de `cfg.legal_rules` (versionné, daté, citant le texte).
+
+## Étape 3 — documents
+`doc.requests` (REQUESTED → IN_REVIEW → APPROVED → ISSUED, ou REJECTED) est gouvernée par `doc.request_workflow()` : droits, auteur ≠ instructeur ≠ délivreur,
+acte non remplacé, empreinte obligatoire. À la délivrance, `doc.request_after()` crée `doc.issued` (ajout seul, numéro DOC-CODE-AAAA-000001, code de vérification de 80 bits).
+`doc.sign()` exige l'habilitation légale et la séparation des tâches, et écrit `doc.signatures` (ajout seul) ; le prestataire de signature est un adapter (simulé).
+`doc.verify(code)` est publique, sans donnée personnelle ; un document dont l'acte a été rectifié devient REMPLACE.

@@ -1,5 +1,6 @@
 <?php
 use App\Modules\Civil\Http\BirthController as Birth;
+use App\Modules\Documents\Http\DocumentController as Doc;
 use App\Modules\Establishments\Http\EstablishmentController as Est;
 use App\Modules\Iam\Http\AuthController;
 use App\Modules\Iam\Http\DeviceController;
@@ -11,6 +12,7 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
     Route::get('setup/status', [SetupController::class, 'status']);
     Route::post('setup/first-run', [SetupController::class, 'firstRun'])->middleware('throttle:5,1');
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('documents/verify/{code}', [Doc::class, 'verify'])->where('code', '[A-Za-z0-9]{20}')->middleware('throttle:30,1');
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
 
     Route::middleware(['auth:civitas', 'ctx'])->group(function () {
@@ -39,6 +41,12 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
         Route::post('civil/birth-acts/{id}/content', [Birth::class, 'actContent'])->whereUuid('id');
         Route::post('civil/rectifications', [Birth::class, 'requestRectification']);
         Route::post('civil/rectifications/{id}/decision', [Birth::class, 'decideRectification'])->whereUuid('id');
+
+        Route::get('documents/types', [Doc::class, 'types']);
+        Route::get('documents/requests', [Doc::class, 'index']);
+        Route::post('documents/requests', [Doc::class, 'store'])->middleware('perm:documents.requests.create');
+        Route::post('documents/requests/{id}/{action}', [Doc::class, 'transition'])->whereUuid('id')->whereIn('action', ['review', 'approve', 'reject', 'issue']);
+        Route::post('documents/issued/{id}/sign', [Doc::class, 'sign'])->whereUuid('id');
 
         Route::post('devices/{id}/revoke', [DeviceController::class, 'revoke'])->whereUuid('id')->middleware('perm:devices.revoke');
     });

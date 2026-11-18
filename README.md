@@ -8,7 +8,8 @@ Plateforme nationale multisite de gestion municipale, d'état civil et de servic
 | 0 | Fondations (structure, Docker, CI, docs, hooks) | Fait (non exécuté : voir ci-dessous) |
 | 1 | Socle : identité, établissements, RLS, audit chaîné | **Base de données testée (87 tests, PG16)** ; couche Laravel écrite, non exécutée (voir docs/SECURITY.md) |
 | 2 | État civil : naissance de bout en bout (règles versionnées, workflow, séparation des tâches, actes immuables, rectification, chiffrement) | **Base : 171 tests exécutés ; chiffrement : 18 tests exécutés** ; contrôleurs/HTTP écrits, non exécutés |
-| 3–10 | Documents, offline, PWA, … recette | Non fait |
+| 3 | Documents : demandes, délivrance, signature (adapter simulé), vérification publique | **Base : 221 tests exécutés** ; contrôleurs écrits, non exécutés. PDF/A, QR image, stockage chiffré, ClamAV : non faits |
+| 4–10 | Offline, PWA, finances, console, durcissement, recette | Non fait |
 
 ## Structure
 `backend/` Laravel (monolithe modulaire) · `mobile/` Flutter + SQLCipher · `portal/` PWA (Blade, servie par le backend) ·
@@ -29,6 +30,9 @@ cd backend && php artisan key:generate && php artisan migrate --database=migrato
 vendor/bin/pest
 ```
 Tests de la base seule (PostgreSQL requis) : `SUPER_PW=… bash infra/tests/db/run.sh`.
+
+## Publier sur GitHub
+`gh auth login` puis `sh infra/scripts/publish.sh` (aucun jeton n'est lu par le script), ou appliquer les `.patch` avec `git am`.
 
 ## Documentation
 `docs/DECISIONS.md` · `docs/ARCHITECTURE.md` · `docs/SECURITY.md`

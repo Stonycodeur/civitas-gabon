@@ -2,9 +2,9 @@
 namespace App\Modules\Civil\Http;
 
 use App\Modules\Audit\AuditLogger;
+use App\Modules\Core\MapsDatabaseErrors;
 use App\Modules\Crypto\EnvelopeCrypto;
 use App\Modules\Crypto\KeyRing;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
  */
 class BirthController extends Controller
 {
+    use MapsDatabaseErrors;
+
     private const META = 'id, reference, establishment_id, status, channel, zone_level, birth_date, declared_on, deadline_due, late, created_by, reviewed_by, approved_by, approved_at, registered_by, registered_at, version, created_at, updated_at';
     // action => [état cible, motif obligatoire]
     public const ACTIONS = ['submit' => ['SUBMITTED', false], 'review' => ['UNDER_REVIEW', false], 'request_info' => ['INCOMPLETE', true],
@@ -53,20 +55,6 @@ class BirthController extends Controller
         $raw = is_resource($blob) ? stream_get_contents($blob) : $blob;
         return json_decode(EnvelopeCrypto::decrypt($raw, 'est:'.$est, fn (int $v) => $this->keys->forVersion($est, $v)), true, 512, JSON_THROW_ON_ERROR);
     }
-
-    /** Traduit les erreurs de la base (codes CV00x, messages en français déjà adaptés au citoyen) en réponses HTTP. */
-    private function guard(callable $f)
-    {
-        try { return $f(); } catch (QueryException $e) {
-            $state = $e->errorInfo[0] ?? ''; $msg = preg_match('/ERROR:\s+(.+?)(\n|$)/', $e->errorInfo[2] ?? '', $m) ? $m[1] : 'Opération impossible.';
-            $map = ['CV001' => [422, 'ETAT_INVALIDE'], 'CV002' => [403, 'ACCES_REFUSE'], 'CV003' => [403, 'SEPARATION_DES_TACHES'],
-                'CV004' => [422, 'INFORMATION_REQUISE'], 'CV005' => [409, 'DOSSIER_CLOS'], '23514' => [422, 'DONNEES_INVALIDES']];
-            if (isset($map[$state])) return response()->json(['code' => $map[$state][1], 'message' => $msg], $map[$state][0]);
-            if ($state === '42501' && ! str_contains($msg, 'permission denied')) return response()->json(['code' => 'INTROUVABLE', 'message' => 'Élément introuvable.'], 404);
-            throw $e;   // erreur inattendue (y compris « permission denied » = bug) : jamais masquée
-        }
-    }
-    private function notFound() { return response()->json(['code' => 'INTROUVABLE', 'message' => 'Élément introuvable.'], 404); }
 
     public function index(Request $r)
     {
