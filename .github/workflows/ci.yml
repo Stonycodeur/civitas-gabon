@@ -40,8 +40,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
-        with: { php-version: "8.4", extensions: "openssl, mbstring" }
+        with: { php-version: "8.4", extensions: "openssl, mbstring, sodium" }
       - run: php backend/tests/Standalone/envelope_test.php
+      - run: php backend/tests/Standalone/signature_test.php
   # ⚠ Job NON VÉRIFIÉ à la date de l'Étape 1 (Composer indisponible dans l'environnement de génération) : peut nécessiter des corrections.
   backend:
     runs-on: ubuntu-latest
@@ -87,4 +88,14 @@ jobs:
         working-directory: backend
       - run: vendor/bin/pest
         working-directory: backend
-  # mobile (Étape 4) : flutter analyze + flutter test
+  # ⚠ Job NON VÉRIFIÉ : le code Flutter n'a jamais été compilé (aucun SDK dans l'environnement de génération).
+  mobile:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

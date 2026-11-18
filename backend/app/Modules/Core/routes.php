@@ -5,6 +5,7 @@ use App\Modules\Establishments\Http\EstablishmentController as Est;
 use App\Modules\Iam\Http\AuthController;
 use App\Modules\Iam\Http\DeviceController;
 use App\Modules\Iam\Http\SetupController;
+use App\Modules\Sync\Http\SyncController as Sync;
 use App\Modules\Territories\Http\TerritoryController;
 use Illuminate\Support\Facades\Route;
 
@@ -47,6 +48,15 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
         Route::post('documents/requests', [Doc::class, 'store'])->middleware('perm:documents.requests.create');
         Route::post('documents/requests/{id}/{action}', [Doc::class, 'transition'])->whereUuid('id')->whereIn('action', ['review', 'approve', 'reject', 'issue']);
         Route::post('documents/issued/{id}/sign', [Doc::class, 'sign'])->whereUuid('id');
+
+        Route::post('sync/register-device', [Sync::class, 'registerDevice'])->middleware('perm:sync.devices.register');
+        Route::post('devices/{id}/approve', [Sync::class, 'approveDevice'])->whereUuid('id')->middleware('perm:users.manage');
+        Route::post('sync/push', [Sync::class, 'push'])->middleware(['perm:sync.operations.push', 'throttle:60,1']);
+        Route::get('sync/pull', [Sync::class, 'pull'])->middleware('perm:sync.operations.push');
+        Route::post('sync/checkpoint', [Sync::class, 'checkpoint'])->middleware('perm:sync.operations.push');
+        Route::get('sync/status', [Sync::class, 'status']);
+        Route::get('sync/conflicts', [Sync::class, 'conflicts'])->middleware('perm:sync.conflicts.resolve');
+        Route::post('sync/conflicts/{id}/resolve', [Sync::class, 'resolveConflict'])->whereUuid('id');
 
         Route::post('devices/{id}/revoke', [DeviceController::class, 'revoke'])->whereUuid('id')->middleware('perm:devices.revoke');
     });

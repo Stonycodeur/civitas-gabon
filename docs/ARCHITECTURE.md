@@ -25,3 +25,9 @@ la base ne le restitue que via `civil.read_*_content(id, motif)`. Délais, forma
 acte non remplacé, empreinte obligatoire. À la délivrance, `doc.request_after()` crée `doc.issued` (ajout seul, numéro DOC-CODE-AAAA-000001, code de vérification de 80 bits).
 `doc.sign()` exige l'habilitation légale et la séparation des tâches, et écrit `doc.signatures` (ajout seul) ; le prestataire de signature est un adapter (simulé).
 `doc.verify(code)` est publique, sans donnée personnelle ; un document dont l'acte a été rectifié devient REMPLACE.
+
+## Étape 4 — synchronisation Offline-First
+Appareil : saisie locale chiffrée (SQLCipher) → file `outbox` d'opérations signées (Ed25519) → `POST /sync/push` par lots de 100 maximum, attente exponentielle hors connexion.
+Serveur : l'API vérifie la signature, chiffre le contenu, puis `sync.apply_operation()` revalide tout : idempotence (clé et UUID), anti-rejeu (valeur unique), appareil approuvé et non révoqué
+(sinon quarantaine), horodatage borné, actions limitées à brouillon/soumission, version de base (sinon CONFLICT + file d'arbitrage), droits et périmètre par les déclencheurs de l'état civil.
+Tirage : `sync.changes` filtré sur l'utilisateur ; point de contrôle monotone par appareil. Journal `sync.operations` en ajout seul.

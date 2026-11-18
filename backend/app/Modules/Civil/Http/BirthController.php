@@ -1,6 +1,7 @@
 <?php
 namespace App\Modules\Civil\Http;
 
+use App\Modules\Civil\BirthSealer;
 use App\Modules\Audit\AuditLogger;
 use App\Modules\Core\MapsDatabaseErrors;
 use App\Modules\Crypto\EnvelopeCrypto;
@@ -23,38 +24,14 @@ class BirthController extends Controller
     public const ACTIONS = ['submit' => ['SUBMITTED', false], 'review' => ['UNDER_REVIEW', false], 'request_info' => ['INCOMPLETE', true],
         'approve' => ['APPROVED', false], 'reject' => ['REJECTED', true], 'register' => ['REGISTERED', false], 'cancel' => ['CANCELLED', true]];
 
-    public function __construct(private KeyRing $keys) {}
+    public function __construct(private KeyRing $keys, private BirthSealer $sealer) {}
 
-    private function contentRules(): array
-    {
-        return ['child.first_name' => 'required|string|max:100', 'child.last_name' => 'required|string|max:100', 'child.sex' => 'required|in:M,F',
-            'child.birth_place' => 'required|string|max:200', 'mother.first_name' => 'required|string|max:100', 'mother.last_name' => 'required|string|max:100',
-            'mother.id_number' => 'nullable|string|max:50', 'father' => 'nullable|array', 'father.first_name' => 'required_with:father|string|max:100',
-            'father.last_name' => 'required_with:father|string|max:100', 'declarant.first_name' => 'required|string|max:100', 'declarant.last_name' => 'required|string|max:100',
-            'declarant.relation' => 'required|string|max:50', 'declarant.phone' => 'nullable|string|max:30', 'witnesses' => 'nullable|array|max:4',
-            'witnesses.*.first_name' => 'required|string|max:100', 'witnesses.*.last_name' => 'required|string|max:100'];
-    }
-    private function payload(array $d): array { return array_intersect_key($d, array_flip(['child', 'mother', 'father', 'declarant', 'witnesses'])); }
-
-    /** @return array{0:string,1:string,2:string} [blob en base64, empreinte hex, index aveugle hex] */
-    private function seal(string $est, array $content, string $birthDate): array
-    {
-        [$ver, $dek] = $this->keys->active($est);
-        $json = EnvelopeCrypto::canonicalJson($content);
-        $secret = base64_decode((string) config('civitas.blind_index_key'), true) ?: '';
-        $dup = EnvelopeCrypto::blindIndex($content['child']['last_name'].'|'.$content['child']['first_name'].'|'.$birthDate.'|'.$content['mother']['last_name'], $est, $secret);
-        return [base64_encode(EnvelopeCrypto::encrypt($json, 'est:'.$est, $dek, $ver)), hash('sha256', $json), bin2hex($dup)];
-    }
     private function sealText(string $est, string $text): string
     {
         [$ver, $dek] = $this->keys->active($est);
         return base64_encode(EnvelopeCrypto::encrypt($text, 'est:'.$est, $dek, $ver));
     }
-    private function open(string $est, $blob): array
-    {
-        $raw = is_resource($blob) ? stream_get_contents($blob) : $blob;
-        return json_decode(EnvelopeCrypto::decrypt($raw, 'est:'.$est, fn (int $v) => $this->keys->forVersion($est, $v)), true, 512, JSON_THROW_ON_ERROR);
-    }
+    private function open(string $est, $blob): array { return $this->sealer->open($est, $blob); }
 
     public function index(Request $r)
     {
@@ -73,10 +50,10 @@ class BirthController extends Controller
 
     public function store(Request $r)
     {
-        $d = $r->validate($this->contentRules() + ['birth_date' => 'required|date_format:Y-m-d|before_or_equal:today', 'declared_on' => 'nullable|date_format:Y-m-d|before_or_equal:today',
+        $d = $r->validate(BirthSealer::contentRules() + ['birth_date' => 'required|date_format:Y-m-d|before_or_equal:today', 'declared_on' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'channel' => 'required|in:WEB,MOBILE,USSD,SMS,KIOSK,RELAY_AGENT,COUNTER', 'zone_level' => 'required|integer|between:1,4', 'submit' => 'sometimes|boolean']);
         $est = $r->user()->establishment_id; $id = (string) Str::uuid();
-        [$blob, $sha, $dup] = $this->seal($est, $this->payload($d), $d['birth_date']);
+        [$blob, $sha, $dup] = $this->sealer->seal($est, $this->sealer->payload($d), $d['birth_date']);
         return $this->guard(function () use ($r, $d, $est, $id, $blob, $sha, $dup) {
             $row = DB::selectOne("insert into civil.birth_declarations(id, establishment_id, status, channel, zone_level, birth_date, declared_on, content_encrypted, content_sha256, dup_hash)
                 values (?, ?, ?, ?, ?, ?, coalesce(?::date, current_date), decode(?, 'base64'), decode(?, 'hex'), decode(?, 'hex')) returning id, reference, status, late, deadline_due",
@@ -89,10 +66,10 @@ class BirthController extends Controller
 
     public function update(Request $r, string $id)
     {
-        $d = $r->validate($this->contentRules() + ['birth_date' => 'required|date_format:Y-m-d|before_or_equal:today']);
+        $d = $r->validate(BirthSealer::contentRules() + ['birth_date' => 'required|date_format:Y-m-d|before_or_equal:today']);
         $cur = DB::selectOne('select establishment_id from civil.birth_declarations where id = ?', [$id]);
         if (! $cur) return $this->notFound();
-        [$blob, $sha, $dup] = $this->seal($cur->establishment_id, $this->payload($d), $d['birth_date']);
+        [$blob, $sha, $dup] = $this->sealer->seal($cur->establishment_id, $this->sealer->payload($d), $d['birth_date']);
         return $this->guard(function () use ($r, $id, $d, $blob, $sha, $dup) {
             $row = DB::selectOne("update civil.birth_declarations set content_encrypted = decode(?, 'base64'), content_sha256 = decode(?, 'hex'), dup_hash = decode(?, 'hex'), birth_date = ?
                 where id = ? returning id, version, late, deadline_due", [$blob, $sha, $dup, $d['birth_date'], $id]);
@@ -143,10 +120,10 @@ class BirthController extends Controller
 
     public function requestRectification(Request $r)
     {
-        $d = $r->validate($this->contentRules() + ['act_id' => 'required|uuid', 'reason' => 'required|string|max:1000', 'birth_date' => 'required|date_format:Y-m-d']);
+        $d = $r->validate(BirthSealer::contentRules() + ['act_id' => 'required|uuid', 'reason' => 'required|string|max:1000', 'birth_date' => 'required|date_format:Y-m-d']);
         $act = DB::selectOne('select establishment_id from civil.birth_acts where id = ?', [$d['act_id']]);
         if (! $act) return $this->notFound();
-        [$blob, $sha] = $this->seal($act->establishment_id, $this->payload($d), $d['birth_date']);
+        [$blob, $sha] = $this->sealer->seal($act->establishment_id, $this->sealer->payload($d), $d['birth_date']);
         return $this->guard(function () use ($r, $d, $act, $blob, $sha) {
             $row = DB::selectOne("insert into civil.rectifications(act_id, establishment_id, reason_enc, new_content_encrypted, new_content_sha256)
                 values (?, ?, decode(?, 'base64'), decode(?, 'base64'), decode(?, 'hex')) returning id, status", [$d['act_id'], $act->establishment_id, $this->sealText($act->establishment_id, $d['reason']), $blob, $sha]);

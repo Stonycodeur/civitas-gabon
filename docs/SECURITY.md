@@ -53,5 +53,16 @@ Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · *
 | S-17 | — | ClamAV, liens signés : non faits (nécessitent les services) |
 | S-12 | **T** | Documents délivrés et signatures en ajout seul (mutation M9 détectée) |
 
+## Mises à jour — Étape 4
+| Réf. | Statut | Preuve / remarque |
+|---|---|---|
+| S-08 | partiel | Approbation par un administrateur distinct, auto-approbation impossible, propriétaire/clé immuables, révocation par procédure dédiée : **T**. Signature Ed25519 des opérations : **T** (22 tests autonomes + vecteurs partagés). Attestation (Play Integrity/App Attest) : — |
+| S-09 | partiel | Opérations d'un appareil révoqué isolées (QUARANTINED, non appliquées) : **T** ; voie HTTP non implémentée (D-038) |
+| S-10 | **T** | Idempotence, anti-rejeu par valeur unique, horodatage borné (mutations M10, M15 détectées) |
+| S-11 | **T** | Aucune « dernière modification gagnante » : conflit détecté, file d'arbitrage (mutation M11 détectée) |
+| RG3 | **T** | Hors connexion : seulement CREATE_DRAFT / UPDATE_DRAFT / SUBMIT ; le serveur revalide droits, périmètre, état (mutation M12 détectée) |
+| S-05 | partiel | SQLCipher + clé Keystore : écrit, **non compilé** |
+| S-14 | T | Journal des opérations en ajout seul |
+
 ## Limites connues
 Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.
