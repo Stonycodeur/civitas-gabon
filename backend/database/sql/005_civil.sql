@@ -61,6 +61,7 @@ CREATE TABLE civil.birth_declarations (
   status_reason_enc bytea,
   created_by uuid NOT NULL, reviewed_by uuid, approved_by uuid, approved_at timestamptz, rejected_by uuid,
   registered_by uuid, registered_at timestamptz, cancelled_by uuid,
+  consent_at timestamptz,                                                    -- consentement du citoyen (obligatoire pour un agent relais)
   version integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX births_path_gist ON civil.birth_declarations USING gist (establishment_path);
 CREATE INDEX births_dup_idx ON civil.birth_declarations (dup_hash);
@@ -324,7 +325,7 @@ GRANT USAGE ON SCHEMA civil, cfg TO civitas_app, civitas_auth;
 GRANT SELECT ON cfg.legal_rules TO civitas_app, civitas_auth;
 GRANT INSERT ON civil.birth_declarations TO civitas_app;
 GRANT SELECT (id, reference, establishment_id, establishment_path, status, channel, zone_level, birth_date, declared_on, deadline_due, late, dup_hash,
-              created_by, reviewed_by, approved_by, approved_at, rejected_by, registered_by, registered_at, cancelled_by, version, created_at, updated_at)
+              created_by, reviewed_by, approved_by, approved_at, rejected_by, registered_by, registered_at, cancelled_by, consent_at, version, created_at, updated_at)
   ON civil.birth_declarations TO civitas_app;
 GRANT UPDATE (status, status_reason_enc, content_encrypted, content_sha256, dup_hash, birth_date) ON civil.birth_declarations TO civitas_app;
 GRANT SELECT ON civil.birth_events TO civitas_app;

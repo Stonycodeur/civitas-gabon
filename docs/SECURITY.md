@@ -64,5 +64,16 @@ Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · *
 | S-05 | partiel | SQLCipher + clé Keystore : écrit, **non compilé** |
 | S-14 | T | Journal des opérations en ajout seul |
 
+## Mises à jour — Étape 5
+| Réf. | Statut | Preuve / remarque |
+|---|---|---|
+| S-29 | **T** (base) | SMS construits par gabarits fermés (numéro de dossier et statut seulement), texte libre impossible ; exception : SMS du code OTP (D-047) (mutation M21 détectée) |
+| S-18 | partiel | OTP : limites par numéro et globale, expiration, verrouillage après 5 erreurs : **T** (mutations M16, M18). Signature des requêtes USSD, `throttle` HTTP : É |
+| Niveaux 0 à 3 | **T** (base) | Règles par action, vérification d'identité par un agent habilité, jamais par SMS seul (mutations M17, M22) ; interface citoyenne de niveau 2/3 : non faite |
+| RG10 | **T** | Un dépôt USSD/SMS/Web ne crée aucun acte ; conversion en brouillon par un agent |
+| Consentement relais | **T** | Obligatoire en saisie directe et en synchronisation (mutation M20) |
+| S-30 | partiel | Le simulateur SMS journalise un numéro masqué (dev uniquement, refusé en production) |
+| WCAG 2.2 AA, 2G/3G | — | Aucun audit : coquille statique de 4,6 Ko (mesure de taille seulement) ; contrastes, lecteurs d'écran, parcours : à tester |
+
 ## Limites connues
 Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.

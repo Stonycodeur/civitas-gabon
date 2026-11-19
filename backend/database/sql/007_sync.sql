@@ -95,10 +95,10 @@ BEGIN
   ELSE
     BEGIN
       IF p_action = 'CREATE_DRAFT' THEN
-        INSERT INTO civil.birth_declarations(id, establishment_id, status, channel, zone_level, birth_date, declared_on, content_encrypted, content_sha256, dup_hash)
+        INSERT INTO civil.birth_declarations(id, establishment_id, status, channel, zone_level, birth_date, declared_on, content_encrypted, content_sha256, dup_hash, consent_at)
         VALUES (p_entity_id, d.establishment_id, 'DRAFT', p_payload->>'channel', (p_payload->>'zone_level')::smallint, (p_payload->>'birth_date')::date,
                 COALESCE((p_payload->>'declared_on')::date, current_date), decode(p_payload->>'content_b64', 'base64'),
-                decode(p_payload->>'content_sha256', 'hex'), decode(NULLIF(p_payload->>'dup_hash', ''), 'hex'));
+                decode(p_payload->>'content_sha256', 'hex'), decode(NULLIF(p_payload->>'dup_hash', ''), 'hex'), NULLIF(p_payload->>'consent_at', '')::timestamptz);
         v_ver := 1;
       ELSE
         SELECT version INTO v_cur FROM civil.birth_declarations WHERE id = p_entity_id FOR UPDATE;   -- verrou : pas de course entre deux appareils

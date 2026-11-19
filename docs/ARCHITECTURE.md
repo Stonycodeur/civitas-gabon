@@ -31,3 +31,9 @@ Appareil : saisie locale chiffrée (SQLCipher) → file `outbox` d'opérations s
 Serveur : l'API vérifie la signature, chiffre le contenu, puis `sync.apply_operation()` revalide tout : idempotence (clé et UUID), anti-rejeu (valeur unique), appareil approuvé et non révoqué
 (sinon quarantaine), horodatage borné, actions limitées à brouillon/soumission, version de base (sinon CONFLICT + file d'arbitrage), droits et périmètre par les déclencheurs de l'état civil.
 Tirage : `sync.changes` filtré sur l'utilisateur ; point de contrôle monotone par appareil. Journal `sync.operations` en ajout seul.
+
+## Étape 5 — portail citoyen
+Avant connexion, seules des fonctions SECURITY DEFINER du schéma `portal` sont appelées (OTP, inscription, session, suivi, dépôt) ; elles ne renvoient aucune donnée nominative.
+Parcours : téléphone → code SMS (niveau 1) → territoire (établissement actif le plus proche) → une question par écran → dépôt (`portal.predeclarations`, chiffré par la clé de réception).
+Un agent lit le dépôt avec un motif, le complète et le convertit : le brouillon obtenu (auteur = l'agent) suit le workflow de l'état civil. USSD : menu sans état (texte cumulatif) ;
+SMS : gabarits fermés dans `ntf.sms_templates`, file `ntf.sms_outbox`, commande `civitas:sms:dispatch`. Niveaux 2 et 3 : décision d'un agent (`portal.verify_identity`).

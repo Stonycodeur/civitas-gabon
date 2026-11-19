@@ -43,6 +43,8 @@ jobs:
         with: { php-version: "8.4", extensions: "openssl, mbstring, sodium" }
       - run: php backend/tests/Standalone/envelope_test.php
       - run: php backend/tests/Standalone/signature_test.php
+      - run: php backend/tests/Standalone/portal_test.php
+      - run: php backend/tests/Standalone/intake_test.php
   # ⚠ Job NON VÉRIFIÉ à la date de l'Étape 1 (Composer indisponible dans l'environnement de génération) : peut nécessiter des corrections.
   backend:
     runs-on: ubuntu-latest

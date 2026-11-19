@@ -7,6 +7,7 @@ SUPERUSER=${SUPERUSER:-postgres}; SUPER_PW=${SUPER_PW:?SUPER_PW requis}; DB=civi
 SQLDIR=${SQLDIR:-$(cd "$(dirname "$0")/../../../backend/database/sql" && pwd)}
 APP_PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'); MIG_PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 PASS=0; FAIL=0
+for f in "$(dirname "$0")"/step*.sh; do bash -n "$f" || { echo "ERREUR DE SYNTAXE dans $f : tests non exécutés"; exit 2; }; done
 sup() { PGPASSWORD=$SUPER_PW psql -U $SUPERUSER -d ${DB_OVERRIDE:-$DB} -v ON_ERROR_STOP=1 -qtAX "$@"; }
 mig() { PGPASSWORD=$MIG_PW psql -U civitas_migrator -d $DB -v ON_ERROR_STOP=1 -qtAX "$@"; }
 # app <chemin|-> <nominatif 0|1> <sql> : une transaction avec contexte, exécutée avec le compte applicatif
@@ -23,7 +24,7 @@ err() { if echo "$3" | grep -qi -- "$2"; then PASS=$((PASS+1)); echo "  ok   $1"
 echo "== Préparation de la base"
 DB_OVERRIDE=postgres sup -c "DROP DATABASE IF EXISTS $DB" -c "DROP ROLE IF EXISTS civitas_app" -c "DROP ROLE IF EXISTS civitas_migrator" -c "DROP ROLE IF EXISTS civitas_auth" -c "CREATE DATABASE $DB" || exit 2
 sup -v migrator_pw="$MIG_PW" -v app_pw="$APP_PW" -f "$SQLDIR/000_roles.sql" -c "ALTER DATABASE $DB OWNER TO civitas_migrator" -c "GRANT ALL ON SCHEMA public TO civitas_migrator" || exit 2
-for f in 001_base 002_security 003_seed_reference 004_grants 005_civil 006_documents 007_sync; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
+for f in 001_base 002_security 003_seed_reference 004_grants 005_civil 006_documents 007_sync 008_portal; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
 H='$argon2id$v=19$m=65536,t=4,p=1$ZmFrZXNhbHQ$ZmFrZWhhc2g'   # empreinte FICTIVE
 
 echo "== Première configuration"
@@ -172,6 +173,7 @@ eq "établissement réactivé : accès rétabli" 1 "$(auth acc_s)"
 source "$(dirname "$0")/step2.sh"
 source "$(dirname "$0")/step3.sh"
 source "$(dirname "$0")/step4.sh"
+source "$(dirname "$0")/step5.sh"
 
 echo "== T9 audit : ajout seul, chaîné, concurrent, altération détectée"
 app gabon.estuaire.libreville.arr1 0 "INSERT INTO audit.logs(user_id,action,resource,motive) VALUES ('$A1','test.consult','birth','verification');" >/dev/null

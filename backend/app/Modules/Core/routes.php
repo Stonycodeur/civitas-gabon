@@ -5,6 +5,8 @@ use App\Modules\Establishments\Http\EstablishmentController as Est;
 use App\Modules\Iam\Http\AuthController;
 use App\Modules\Iam\Http\DeviceController;
 use App\Modules\Iam\Http\SetupController;
+use App\Modules\Portal\Http\PredeclarationController as Pre;
+use App\Modules\Portal\Http\UssdController;
 use App\Modules\Sync\Http\SyncController as Sync;
 use App\Modules\Territories\Http\TerritoryController;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +16,7 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
     Route::post('setup/first-run', [SetupController::class, 'firstRun'])->middleware('throttle:5,1');
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('documents/verify/{code}', [Doc::class, 'verify'])->where('code', '[A-Za-z0-9]{20}')->middleware('throttle:30,1');
+    Route::post('channels/ussd/session', [UssdController::class, 'session'])->middleware('throttle:120,1');
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
 
     Route::middleware(['auth:civitas', 'ctx'])->group(function () {
@@ -57,6 +60,14 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
         Route::get('sync/status', [Sync::class, 'status']);
         Route::get('sync/conflicts', [Sync::class, 'conflicts'])->middleware('perm:sync.conflicts.resolve');
         Route::post('sync/conflicts/{id}/resolve', [Sync::class, 'resolveConflict'])->whereUuid('id');
+
+        Route::get('portal/predeclarations', [Pre::class, 'index']);
+        Route::post('portal/predeclarations/{id}/content', [Pre::class, 'content'])->whereUuid('id');
+        Route::post('portal/predeclarations/{id}/convert', [Pre::class, 'convert'])->whereUuid('id');
+        Route::post('portal/predeclarations/{id}/reject', [Pre::class, 'reject'])->whereUuid('id');
+        Route::get('portal/accounts/lookup', [Pre::class, 'lookupAccount']);
+        Route::post('portal/accounts/{id}/verify-identity', [Pre::class, 'verifyIdentity'])->whereUuid('id');
+        Route::post('portal/notify', [Pre::class, 'notify']);
 
         Route::post('devices/{id}/revoke', [DeviceController::class, 'revoke'])->whereUuid('id')->middleware('perm:devices.revoke');
     });

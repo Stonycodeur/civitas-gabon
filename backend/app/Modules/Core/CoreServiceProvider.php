@@ -5,8 +5,11 @@ use App\Modules\Core\Http\Middleware\RequirePermission;
 use App\Modules\Core\Http\Middleware\SetDatabaseContext;
 use App\Modules\Crypto\Kms;
 use App\Modules\Crypto\SimulatedKms;
+use App\Modules\Crypto\IntakeCrypto;
 use App\Modules\Signature\SignatureProvider;
 use App\Modules\Signature\SimulatedSignature;
+use App\Modules\Sms\SimulatedSms;
+use App\Modules\Sms\SmsGateway;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,6 +25,9 @@ class CoreServiceProvider extends ServiceProvider
         $this->app->singleton(Kms::class, fn () => new SimulatedKms((string) config('civitas.kms_sim_key'), app()->environment('production')));
         // ⚠ Signature SIMULÉE (sans valeur juridique) : refusée en production.
         $this->app->singleton(SignatureProvider::class, fn () => new SimulatedSignature((string) config('civitas.signature_sim_key'), app()->environment('production')));
+        $this->app->singleton(IntakeCrypto::class, fn ($a) => new IntakeCrypto($a->make(Kms::class), (string) config('civitas.portal_intake_dek')));
+        // ⚠ Passerelle SMS simulée : aucun SMS réel ; refusée en production (opérateur à raccorder).
+        $this->app->singleton(SmsGateway::class, fn () => new SimulatedSms(storage_path('logs/sms-simulator.log'), app()->environment('production')));
         $pg = config('database.connections.pgsql');
         // Connexion « migrator » : compte distinct, réservé aux migrations.
         config(['database.connections.migrator' => array_merge($pg, [
@@ -56,5 +62,6 @@ class CoreServiceProvider extends ServiceProvider
         Route::aliasMiddleware('ctx', SetDatabaseContext::class);
         Route::aliasMiddleware('perm', RequirePermission::class);
         $this->loadRoutesFrom(__DIR__.'/routes.php');
+        $this->loadRoutesFrom(__DIR__.'/../Portal/routes.php');
     }
 }
