@@ -75,5 +75,15 @@ Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · *
 | S-30 | partiel | Le simulateur SMS journalise un numéro masqué (dev uniquement, refusé en production) |
 | WCAG 2.2 AA, 2G/3G | — | Aucun audit : coquille statique de 4,6 Ko (mesure de taille seulement) ; contrastes, lecteurs d'écran, parcours : à tester |
 
+## Mises à jour — Étape 6
+| Réf. | Statut | Preuve / remarque |
+|---|---|---|
+| S-13 | **T** (renforcé) | **Attribution des droits sous contrôle de la base** : plus d'auto-attribution, permission dédiée, attributeur imposé, rôles d'administration réservés au super-administrateur (T35 ; mutations M23-M25 détectées). Faille de l'Étape 1 corrigée (D-052) |
+| S-12 | **T** | Actes de mariage/décès/reconnaissance en ajout seul, rectification = nouvelle version, mentions marginales sans toucher à l'acte (M28) |
+| S-15 | **T** (base) | Recherche de citoyen, lecture de dossier, d'événement et d'archive : motif d'une liste fermée, journalisé |
+| S-17 | partiel | Statut antivirus imposé avant tout téléchargement (M29) ; service ClamAV, liens signés : — |
+| RG9 | **T** | L'OCR suggère seulement ; l'index n'est créé que par décision humaine ; aucun acte modifié (M30) |
+| G2 | **T** | Règles juridiques absentes = aucun contrôle inventé ; appliquées dès qu'elles sont renseignées (M33) — **à renseigner par le juridique (D-054)** |
+
 ## Limites connues
 Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.

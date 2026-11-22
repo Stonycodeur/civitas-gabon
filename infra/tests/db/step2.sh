@@ -4,7 +4,7 @@ mk_user ag1 $ARR1P AGENT_ADMIN; mk_user o2 $ARR1P OFFICIER_EC; mk_user o3 $ARR1P
 id() { sup -c "SELECT id FROM iam.users WHERE email='$1@example.invalid'"; }
 AG1=$(id ag1); O2=$(id o2); O3=$(id o3); AUD=$(id aud); A1=$(id a1); A2=$(id a2)
 ARR1=$(sup -c "SELECT id FROM est.establishments WHERE code='arr1'")
-appu $ARR1P 0 $O2 "INSERT INTO iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) VALUES ('$O2','$ARR1','OFFICIER_ETAT_CIVIL','Arrêté fictif n°3',now()-interval '1 day');" >/dev/null
+appu gabon 1 $SA "INSERT INTO iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) VALUES ('$O2','$ARR1','OFFICIER_ETAT_CIVIL','Arrêté fictif n°3',now()-interval '1 day');" >/dev/null
 mkbirth() { appu $ARR1P 0 $1 "INSERT INTO civil.birth_declarations(establishment_id,status,channel,zone_level,birth_date,content_encrypted,content_sha256,dup_hash) VALUES ('$ARR1','DRAFT','COUNTER',1,current_date - $2,'\\xdeadbeef'::bytea,digest('c$3','sha256'),digest('d$3','sha256')) RETURNING id;"; }
 st() { appu $ARR1P 0 $1 "UPDATE civil.birth_declarations SET status='$3'${4:+, status_reason_enc = digest('r$RANDOM$2','sha256')} WHERE id='$2';"; }
 status_of() { sup -c "SELECT status FROM civil.birth_declarations WHERE id='$1'"; }

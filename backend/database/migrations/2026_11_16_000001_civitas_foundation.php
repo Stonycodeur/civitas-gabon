@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 // Les migrations s'exécutent avec le compte DISTINCT civitas_migrator (connexion « migrator »),
 // jamais avec le compte applicatif : php artisan migrate --database=migrator
 return new class extends Migration {
-    private array $files = ['001_base', '002_security', '003_seed_reference', '004_grants', '005_civil', '006_documents', '007_sync', '008_portal'];
+    private array $files = ['001_base', '002_security', '003_seed_reference', '004_grants', '005_civil', '006_documents', '007_sync', '008_portal', '009_civil_events'];
     public function up(): void
     {
         foreach ($this->files as $f) {

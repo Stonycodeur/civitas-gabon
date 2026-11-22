@@ -24,13 +24,14 @@ err() { if echo "$3" | grep -qi -- "$2"; then PASS=$((PASS+1)); echo "  ok   $1"
 echo "== Préparation de la base"
 DB_OVERRIDE=postgres sup -c "DROP DATABASE IF EXISTS $DB" -c "DROP ROLE IF EXISTS civitas_app" -c "DROP ROLE IF EXISTS civitas_migrator" -c "DROP ROLE IF EXISTS civitas_auth" -c "CREATE DATABASE $DB" || exit 2
 sup -v migrator_pw="$MIG_PW" -v app_pw="$APP_PW" -f "$SQLDIR/000_roles.sql" -c "ALTER DATABASE $DB OWNER TO civitas_migrator" -c "GRANT ALL ON SCHEMA public TO civitas_migrator" || exit 2
-for f in 001_base 002_security 003_seed_reference 004_grants 005_civil 006_documents 007_sync 008_portal; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
+for f in 001_base 002_security 003_seed_reference 004_grants 005_civil 006_documents 007_sync 008_portal 009_civil_events; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
 H='$argon2id$v=19$m=65536,t=4,p=1$ZmFrZXNhbHQ$ZmFrZWhhc2g'   # empreinte FICTIVE
 
 echo "== Première configuration"
 R=$(app - 0 "SELECT est.first_run('gabon','Autorité nationale (fictif)','admin@example.invalid','Admin Fictif','$H');")
 echo "$R" | grep -Eq '^[0-9a-f-]{36}$' && eq "first_run crée le super-admin" ok ok || eq "first_run crée le super-admin" ok "$R"
 err "first_run refusé la 2e fois" "déjà initialisée" "$(app - 0 "SELECT est.first_run('autre','X','b@example.invalid','B','$H');")"
+SA=$(sup -c "SELECT id FROM iam.users WHERE email='admin@example.invalid'")   # super-administrateur : acteur légitime des attributions de droits
 
 echo "== Données fictives de test (via le compte applicatif)"
 app gabon 0 "
@@ -47,7 +48,7 @@ mk_est gabon.estuaire COMMUNE libreville gabon.estuaire.libreville
 mk_est gabon.estuaire.libreville ARRONDISSEMENT arr1 gabon.estuaire.libreville.arr1
 mk_est gabon.estuaire.libreville ARRONDISSEMENT arr2 gabon.estuaire.libreville.arr2
 mk_est gabon.ogooue COMMUNE port_gentil gabon.ogooue.port_gentil
-mk_user() { app gabon 1 "INSERT INTO iam.users(establishment_id,email,full_name,password_hash) SELECT id,'$1@example.invalid','Agent $1 (fictif)','$H' FROM est.establishments WHERE path='$2';
+mk_user() { appu gabon 1 $SA "INSERT INTO iam.users(establishment_id,email,full_name,password_hash) SELECT id,'$1@example.invalid','Agent $1 (fictif)','$H' FROM est.establishments WHERE path='$2';
   INSERT INTO iam.user_roles(user_id,role_code,establishment_id) SELECT u.id,'$3',u.establishment_id FROM iam.users u WHERE u.email='$1@example.invalid';"; }
 mk_user a1 gabon.estuaire.libreville.arr1 OFFICIER_EC
 mk_user a2 gabon.estuaire.libreville.arr2 AGENT_ADMIN
@@ -68,7 +69,7 @@ eq "UPDATE hors périmètre : 0 ligne" 0 "$(app gabon.estuaire.libreville.arr1 0
 ARR2=$(sup -c "SELECT id FROM est.establishments WHERE code='arr2'")
 err "INSERT d'un utilisateur dans arr2 (UUID connu) refusé" "hors de votre périmètre" "$(app gabon.estuaire.libreville.arr1 0 "INSERT INTO iam.users(establishment_id,email,full_name,password_hash) VALUES ('$ARR2','x@example.invalid','X','$H');")"
 err "INSERT d'un appareil dans arr2 (UUID connu) refusé" "hors de votre périmètre" "$(app gabon.estuaire.libreville.arr1 0 "INSERT INTO iam.devices(user_id,establishment_id,label,platform) VALUES (gen_random_uuid(),'$ARR2','x','android');")"
-eq "chemin non falsifiable (forcé par la base)" gabon.estuaire.libreville.arr1 "$(app gabon.estuaire.libreville.arr1 0 "INSERT INTO iam.users(establishment_id,establishment_path,email,full_name,password_hash) SELECT id,'gabon.ogooue'::ltree,'y@example.invalid','Y','$H' FROM est.establishments WHERE code='arr1'; SELECT establishment_path FROM iam.users WHERE email='y@example.invalid';")"
+eq "chemin non falsifiable (forcé par la base)" gabon.estuaire.libreville.arr1 "$(appu gabon 1 $SA "INSERT INTO iam.users(establishment_id,establishment_path,email,full_name,password_hash) SELECT id,'gabon.ogooue'::ltree,'y@example.invalid','Y','$H' FROM est.establishments WHERE code='arr1'; SELECT establishment_path FROM iam.users WHERE email='y@example.invalid';")"
 
 echo "== T3 parents : agrégats par défaut, nominatif seulement avec le mode motivé"
 eq "commune sans mode nominatif : 0 utilisateur" 0 "$(app gabon.estuaire.libreville 0 "SELECT count(*) FROM iam.users;")"
@@ -93,8 +94,8 @@ err "aucun DELETE pour le compte applicatif" "permission denied" "$(app gabon 1 
 echo "== T5 contraintes du modèle"
 err "second établissement NATIONAL refusé" "one_national\|duplicate\|violates" "$(app gabon 0 "INSERT INTO est.establishments(type,code,name) VALUES ('NATIONAL','autre','X');")"
 err "code d'établissement invalide refusé" "Code invalide" "$(app gabon 0 "INSERT INTO est.establishments(parent_id,territory_id,type,code,name) SELECT e.id,t.id,'POINT_RELAIS','Bad Code','X' FROM est.establishments e, geo.territories t WHERE e.path='gabon' AND t.path='gabon.estuaire';")"
-err "mot de passe non Argon2id refusé" "check constraint" "$(app gabon 1 "INSERT INTO iam.users(establishment_id,email,full_name,password_hash) SELECT id,'z@example.invalid','Z','bcrypt\$2y\$10\$abc' FROM est.establishments WHERE path='gabon';")"
-err "e-mail non normalisé refusé" "check constraint" "$(app gabon 1 "INSERT INTO iam.users(establishment_id,email,full_name,password_hash) SELECT id,'Z@Example.invalid','Z','$H' FROM est.establishments WHERE path='gabon';")"
+err "mot de passe non Argon2id refusé" "check constraint" "$(appu gabon 1 $SA "INSERT INTO iam.users(establishment_id,email,full_name,password_hash) SELECT id,'z@example.invalid','Z','bcrypt\$2y\$10\$abc' FROM est.establishments WHERE path='gabon';")"
+err "e-mail non normalisé refusé" "check constraint" "$(appu gabon 1 $SA "INSERT INTO iam.users(establishment_id,email,full_name,password_hash) SELECT id,'Z@Example.invalid','Z','$H' FROM est.establishments WHERE path='gabon';")"
 err "rattachement non modifiable" "ne se modifie pas" "$(app gabon 0 "UPDATE est.establishments SET code='autre' WHERE code='arr1';")"
 
 echo "== T6 habilitation légale nominative (RG14, S-13)"
@@ -102,24 +103,23 @@ SA=$(sup -c "SELECT id FROM iam.users WHERE email='admin@example.invalid'")
 perm() { app "$1" 0 "SELECT count(*) FROM iam.effective_permissions('$2') AS p WHERE p='$3';"; }
 eq "super-admin a est.create" 1 "$(perm gabon $SA est.create)"
 eq "super-admin n'a pas civil.births.sign par rôle" 0 "$(perm gabon $SA civil.births.sign)"
-app gabon 0 "INSERT INTO iam.user_permissions(user_id,permission_code,establishment_id) SELECT '$SA','civil.births.sign',id FROM est.establishments WHERE path='gabon';" >/dev/null
+sup -c "SET session_replication_role = replica; INSERT INTO iam.user_permissions(user_id,permission_code,establishment_id,establishment_path) SELECT '$SA','civil.births.sign',id,path FROM est.establishments WHERE path='gabon';" >/dev/null   # fixture d'auto-attribution : interdite par la base, posée hors déclencheurs
 eq "permission individuelle légale SANS habilitation : refusée" 0 "$(perm gabon $SA civil.births.sign)"
-app gabon 0 "INSERT INTO iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) SELECT '$SA',id,'OFFICIER_EC'::text,'Décision fictive n°1',now()-interval '2 days' FROM est.establishments WHERE path='gabon';" 2>&1 | grep -q 'check constraint' && echo "  (kind invalide rejeté comme prévu)"
-app gabon 0 "INSERT INTO iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) SELECT '$SA',id,'OFFICIER_ETAT_CIVIL','Décision fictive n°1',now()-interval '2 days' FROM est.establishments WHERE path='gabon';" >/dev/null
+sup -c "SET session_replication_role = replica; INSERT INTO iam.legal_habilitations(user_id,establishment_id,establishment_path,kind,decision_reference,valid_from) SELECT '$SA',id,path,'OFFICIER_ETAT_CIVIL','Décision fictive n°1',now()-interval '2 days' FROM est.establishments WHERE path='gabon';" >/dev/null
 eq "avec habilitation valide : accordée" 1 "$(perm gabon $SA civil.births.sign)"
-app gabon 0 "UPDATE iam.legal_habilitations SET valid_to = now()-interval '1 hour' WHERE user_id='$SA';" >/dev/null
+sup -c "SET session_replication_role = replica; UPDATE iam.legal_habilitations SET valid_to = now()-interval '1 hour' WHERE user_id='$SA';" >/dev/null
 eq "habilitation expirée : refusée" 0 "$(perm gabon $SA civil.births.sign)"
-app gabon 0 "UPDATE iam.legal_habilitations SET valid_to = NULL, revoked_at = now() WHERE user_id='$SA';" >/dev/null
+sup -c "SET session_replication_role = replica; UPDATE iam.legal_habilitations SET valid_to = NULL, revoked_at = now() WHERE user_id='$SA';" >/dev/null
 eq "habilitation révoquée : refusée" 0 "$(perm gabon $SA civil.births.sign)"
-err "référence de décision vide refusée" "check constraint" "$(app gabon 0 "INSERT INTO iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) SELECT '$SA',id,'OFFICIER_ETAT_CIVIL','  ',now() FROM est.establishments WHERE path='gabon';")"
+err "référence de décision vide refusée" "check constraint" "$(sup -c "SET session_replication_role = replica; INSERT INTO iam.legal_habilitations(user_id,establishment_id,establishment_path,kind,decision_reference,valid_from) SELECT '$SA',id,path,'OFFICIER_ETAT_CIVIL','  ',now() FROM est.establishments WHERE path='gabon';" 2>&1)"
 A1=$(sup -c "SELECT id FROM iam.users WHERE email='a1@example.invalid'")
 eq "officier sans habilitation : ne peut pas approuver" 0 "$(perm gabon.estuaire.libreville.arr1 $A1 civil.births.approve)"
 eq "officier sans habilitation : peut créer/vérifier" 1 "$(perm gabon.estuaire.libreville.arr1 $A1 civil.births.review)"
-app gabon.estuaire.libreville.arr1 0 "INSERT INTO iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) SELECT '$A1',id,'OFFICIER_ETAT_CIVIL','Arrêté fictif n°2',now()-interval '1 day' FROM est.establishments WHERE code='arr1';" >/dev/null
+appu gabon 1 $SA "INSERT INTO iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) SELECT '$A1',id,'OFFICIER_ETAT_CIVIL','Arrêté fictif n°2',now()-interval '1 day' FROM est.establishments WHERE code='arr1';" >/dev/null
 eq "officier avec habilitation : peut approuver" 1 "$(perm gabon.estuaire.libreville.arr1 $A1 civil.births.approve)"
-app gabon.estuaire.libreville.arr1 0 "UPDATE iam.users SET status='SUSPENDED' WHERE id='$A1';" >/dev/null
+appu gabon 1 $SA "UPDATE iam.users SET status='SUSPENDED' WHERE id='$A1';" >/dev/null
 eq "utilisateur suspendu : aucune permission" 0 "$(perm gabon.estuaire.libreville.arr1 $A1 civil.births.review)"
-app gabon.estuaire.libreville.arr1 0 "UPDATE iam.users SET status='ACTIVE' WHERE id='$A1';" >/dev/null
+appu gabon 1 $SA "UPDATE iam.users SET status='ACTIVE' WHERE id='$A1';" >/dev/null
 
 echo "== T7 verrouillage progressif des comptes"
 A2=$(sup -c "SELECT id FROM iam.users WHERE email='a2@example.invalid'")
@@ -174,6 +174,7 @@ source "$(dirname "$0")/step2.sh"
 source "$(dirname "$0")/step3.sh"
 source "$(dirname "$0")/step4.sh"
 source "$(dirname "$0")/step5.sh"
+source "$(dirname "$0")/step6.sh"
 
 echo "== T9 audit : ajout seul, chaîné, concurrent, altération détectée"
 app gabon.estuaire.libreville.arr1 0 "INSERT INTO audit.logs(user_id,action,resource,motive) VALUES ('$A1','test.consult','birth','verification');" >/dev/null

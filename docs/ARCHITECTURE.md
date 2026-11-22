@@ -37,3 +37,8 @@ Avant connexion, seules des fonctions SECURITY DEFINER du schéma `portal` sont 
 Parcours : téléphone → code SMS (niveau 1) → territoire (établissement actif le plus proche) → une question par écran → dépôt (`portal.predeclarations`, chiffré par la clé de réception).
 Un agent lit le dépôt avec un motif, le complète et le convertit : le brouillon obtenu (auteur = l'agent) suit le workflow de l'état civil. USSD : menu sans état (texte cumulatif) ;
 SMS : gabarits fermés dans `ntf.sms_templates`, file `ntf.sms_outbox`, commande `civitas:sms:dispatch`. Niveaux 2 et 3 : décision d'un agent (`portal.verify_identity`).
+
+## Étape 6 — autres actes, citoyens, archives, municipal
+`civil.events` (mariage, décès, reconnaissance) : table de transitions dans `civil.event_workflow()` ; actes en ajout seul (`civil.event_acts`) numérotés par registre et par nature ; rectification en nouvelle version ;
+mentions marginales (`civil.marginal_mentions`) sans toucher à l'acte. Règles juridiques absentes = NULL (aucun contrôle). `civil.citizens` : recherche par empreinte avec motif. `arch.*` : originaux immuables, antivirus obligatoire avant téléchargement,
+OCR en suggestions. `mun.complaints` / `mun.mail` : workflows et historiques. Attribution des droits : `iam.grants_guard()` et `iam.users_guard()` (aucune élévation de privilèges depuis l'application).

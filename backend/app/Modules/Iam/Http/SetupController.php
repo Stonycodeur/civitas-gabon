@@ -38,6 +38,7 @@ class SetupController extends Controller
             $userId = DB::selectOne('select est.first_run(?,?,?,?,?) as id', [
                 $d['establishment_code'], $d['establishment_name'], $d['email'], $d['full_name'], Hash::make($d['password'])])->id;
             DB::select("select set_config('app.est_path', ?, true)", [$d['establishment_code']]);
+            DB::select("select set_config('app.user_id', ?, true)", [$userId]);   // mise à jour de son propre compte : la base l'exige identifié
             DB::update("update iam.users set totp_secret_encrypted = decode(?, 'base64') where id = ?", [base64_encode(Crypt::encryptString($secret)), $userId]);
             DB::commit();
         } catch (\Throwable $e) { DB::rollBack(); throw $e; }

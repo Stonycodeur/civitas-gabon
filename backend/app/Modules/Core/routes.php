@@ -1,5 +1,10 @@
 <?php
+use App\Modules\Access\Http\AccessController as Access;
+use App\Modules\Archives\Http\ArchiveController as Arch;
+use App\Modules\Citizens\Http\CitizenController as Citizen;
 use App\Modules\Civil\Http\BirthController as Birth;
+use App\Modules\Civil\Http\EventController as Ev;
+use App\Modules\Municipal\Http\MunicipalController as Mun;
 use App\Modules\Documents\Http\DocumentController as Doc;
 use App\Modules\Establishments\Http\EstablishmentController as Est;
 use App\Modules\Iam\Http\AuthController;
@@ -68,6 +73,42 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
         Route::get('portal/accounts/lookup', [Pre::class, 'lookupAccount']);
         Route::post('portal/accounts/{id}/verify-identity', [Pre::class, 'verifyIdentity'])->whereUuid('id');
         Route::post('portal/notify', [Pre::class, 'notify']);
+
+        Route::post('users', [Access::class, 'createUser'])->middleware('perm:users.manage');
+        Route::post('users/{id}/roles', [Access::class, 'assignRole'])->whereUuid('id')->middleware('perm:roles.manage');
+        Route::put('users/{id}/permissions', [Access::class, 'grantPermission'])->whereUuid('id')->middleware('perm:permissions.grant');
+        Route::post('users/{id}/habilitations', [Access::class, 'createHabilitation'])->whereUuid('id')->middleware('perm:permissions.grant');
+        Route::delete('users/{id}/habilitations/{hid}', [Access::class, 'revokeHabilitation'])->whereUuid('id')->whereUuid('hid')->middleware('perm:permissions.grant');
+
+        Route::post('civil/event-rectifications', [Ev::class, 'requestRectification']);
+        Route::post('civil/event-rectifications/{id}/decision', [Ev::class, 'decideRectification'])->whereUuid('id');
+        Route::post('civil/mentions', [Ev::class, 'addMention']);
+        Route::get('civil/{segment}', [Ev::class, 'index'])->whereIn('segment', array_keys(Ev::KINDS));
+        Route::post('civil/{segment}', [Ev::class, 'store'])->whereIn('segment', array_keys(Ev::KINDS));
+        Route::get('civil/{segment}/{id}/timeline', [Ev::class, 'timeline'])->whereIn('segment', array_keys(Ev::KINDS))->whereUuid('id');
+        Route::post('civil/{segment}/{id}/content', [Ev::class, 'content'])->whereIn('segment', array_keys(Ev::KINDS))->whereUuid('id');
+        Route::post('civil/{segment}/{id}/{action}', [Ev::class, 'transition'])->whereIn('segment', array_keys(Ev::KINDS))->whereUuid('id')->whereIn('action', ['submit', 'review', 'request_info', 'approve', 'reject', 'register', 'cancel']);
+
+        Route::post('citizens', [Citizen::class, 'store']);
+        Route::post('citizens/search', [Citizen::class, 'search']);
+        Route::post('citizens/{id}/content', [Citizen::class, 'content'])->whereUuid('id');
+
+        Route::get('archives', [Arch::class, 'index']);
+        Route::post('archives', [Arch::class, 'store']);
+        Route::post('archives/{id}/av-result', [Arch::class, 'avResult'])->whereUuid('id');
+        Route::post('archives/{id}/download', [Arch::class, 'download'])->whereUuid('id');
+        Route::post('archives/{id}/eliminate', [Arch::class, 'eliminate'])->whereUuid('id');
+        Route::post('archives/{id}/suggestions', [Arch::class, 'addSuggestion'])->whereUuid('id');
+        Route::post('archives/suggestions/{id}/review', [Arch::class, 'reviewSuggestion'])->whereUuid('id');
+
+        Route::get('mun/complaints', [Mun::class, 'complaints']);
+        Route::get('mun/complaints/overdue', [Mun::class, 'overdue']);
+        Route::post('mun/complaints', [Mun::class, 'storeComplaint']);
+        Route::get('mun/complaints/{id}/history', [Mun::class, 'complaintHistory'])->whereUuid('id');
+        Route::post('mun/complaints/{id}/{action}', [Mun::class, 'complaintAction'])->whereUuid('id')->whereIn('action', ['assign', 'start', 'resolve', 'close', 'reject']);
+        Route::get('mun/mail', [Mun::class, 'mail']);
+        Route::post('mun/mail', [Mun::class, 'storeMail']);
+        Route::post('mun/mail/{id}/{action}', [Mun::class, 'mailAction'])->whereUuid('id')->whereIn('action', ['route', 'answer', 'archive']);
 
         Route::post('devices/{id}/revoke', [DeviceController::class, 'revoke'])->whereUuid('id')->middleware('perm:devices.revoke');
     });

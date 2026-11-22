@@ -56,7 +56,7 @@ err "double signature refusée" "déjà signé" "$(appu $ARR1P 0 $O2 "SELECT doc
 err "signature immuable" "ajout seul" "$(sup -c "UPDATE doc.signatures SET provider='X';" 2>&1)"
 eq "signature journalisée" 1 "$(sup -c "SELECT count(*) FROM audit.logs WHERE action='doc.signed'")"
 # approbateur = signataire
-appu $ARR1P 0 $A1 "INSERT INTO iam.user_permissions(user_id,permission_code,establishment_id) VALUES ('$O2','documents.requests.review','$ARR1');" >/dev/null
+appu gabon 1 $SA "INSERT INTO iam.user_permissions(user_id,permission_code,establishment_id) VALUES ('$O2','documents.requests.review','$ARR1');" >/dev/null
 R3=$(dreq $AG1 CERTIFICAT_RESIDENCE); dst $O2 $R3 IN_REVIEW >/dev/null; dst $O2 $R3 APPROVED >/dev/null; dst $A1 $R3 ISSUED '' doc3 >/dev/null
 I3=$(sup -c "SELECT id FROM doc.issued WHERE request_id='$R3'")
 err "séparation : l'approbateur ne signe pas" "Séparation des tâches" "$(appu $ARR1P 0 $O2 "SELECT doc.sign('$I3','SIMULATED','ref');")"
