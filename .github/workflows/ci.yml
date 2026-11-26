@@ -45,6 +45,7 @@ jobs:
       - run: php backend/tests/Standalone/signature_test.php
       - run: php backend/tests/Standalone/portal_test.php
       - run: php backend/tests/Standalone/intake_test.php
+      - run: php backend/tests/Standalone/finance_test.php
   # ⚠ Job NON VÉRIFIÉ à la date de l'Étape 1 (Composer indisponible dans l'environnement de génération) : peut nécessiter des corrections.
   backend:
     runs-on: ubuntu-latest

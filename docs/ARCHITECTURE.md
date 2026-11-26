@@ -42,3 +42,8 @@ SMS : gabarits fermés dans `ntf.sms_templates`, file `ntf.sms_outbox`, commande
 `civil.events` (mariage, décès, reconnaissance) : table de transitions dans `civil.event_workflow()` ; actes en ajout seul (`civil.event_acts`) numérotés par registre et par nature ; rectification en nouvelle version ;
 mentions marginales (`civil.marginal_mentions`) sans toucher à l'acte. Règles juridiques absentes = NULL (aucun contrôle). `civil.citizens` : recherche par empreinte avec motif. `arch.*` : originaux immuables, antivirus obligatoire avant téléchargement,
 OCR en suggestions. `mun.complaints` / `mun.mail` : workflows et historiques. Attribution des droits : `iam.grants_guard()` et `iam.users_guard()` (aucune élévation de privilèges depuis l'application).
+
+## Étapes 7 et 8 — finances, statistiques, signalements, communications
+`fin.*` : caisse, paiements (initiation par l'agent, confirmation par retour signé du prestataire), reçus numérotés vérifiables publiquement, journal en partie double à écritures équilibrées et immuables, périodes clôturables, reversement.
+`stats.*` : agrégats avec seuil minimal et supervision de la descendance. `mun.reports` : signalements citoyens (brouillon → preuves → envoi), preuves analysées avant consultation, localisation GPS, abus routés vers le parent ;
+`mun.threads` (messagerie), `mun.emails` (courriel avec consentement), `mun.warnings` (avertissements et mises en demeure à validation). Le citoyen n'accède à ces données que par des fonctions identifiées par sa session ; la mairie par les droits et le périmètre.

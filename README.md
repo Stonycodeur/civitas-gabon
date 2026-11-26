@@ -12,7 +12,9 @@ Plateforme nationale multisite de gestion municipale, d'état civil et de servic
 | 4 | Offline-First : synchronisation signée, idempotente, conflits, quarantaine ; client Flutter | **Base : 283 tests exécutés ; signature : 22 ; chiffrement : 18**. API et client Flutter écrits, **non exécutés / non compilés** |
 | 5 | Portail citoyen : OTP, niveaux 0-3, pré-déclarations USSD/SMS/Web, suivi public, SMS, consentement relais | **Base : 384 tests ; USSD/numéros : 39 ; chiffrement de réception : 10**. Pages Blade, PWA, contrôleurs : écrits, **non rendus ni exécutés** |
 | 6 | Mariages, décès, reconnaissances, mentions, citoyens, archives (métadonnées, OCR), réclamations, courriers ; **garde-fous d'attribution des droits** | **Base : 535 tests**, 12 mutations détectées. Contrôleurs écrits, non exécutés. Stockage objet, ClamAV, PDF/A : non faits |
-| 7–10 | Finances et statistiques, console Filament, durcissement, recette | Non fait |
+| 7 | Finances : caisse, paiements (adapter simulé), reçus, comptabilité en partie double, statistiques agrégées, supervision | **Base : 789 tests** (dont 12 mutations détectées sur les Étapes 7-8) ; briques autonomes : 48 tests |
+| 8* | **Espace Signalements** (preuve obligatoire, géolocalisation), messagerie, courriels, avertissements de la mairie | Base testée ; contrôleurs, 7 vues, JS : écrits, **non exécutés** |
+| 8–10 | Console Filament, durcissement, recette | Non fait |
 
 ## Structure
 `backend/` Laravel (monolithe modulaire) · `mobile/` Flutter + SQLCipher · `portal/` PWA (Blade, servie par le backend) ·

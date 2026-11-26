@@ -85,5 +85,18 @@ Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · *
 | RG9 | **T** | L'OCR suggère seulement ; l'index n'est créé que par décision humaine ; aucun acte modifié (M30) |
 | G2 | **T** | Règles juridiques absentes = aucun contrôle inventé ; appliquées dès qu'elles sont renseignées (M33) — **à renseigner par le juridique (D-054)** |
 
+## Mises à jour — Étapes 7 et 8
+| Réf. | Statut | Preuve / remarque |
+|---|---|---|
+| RG8, RG16, J13 | **T** | Aucun paiement d'une prestation gratuite ; aucune colonne PIN/carte ; montant imposé par le tarif (mutation M35 détectée) |
+| S-10 | **T** | Retour du prestataire : signature + fenêtre de 5 min (10 tests autonomes), montant/devise revérifiés, rejeu sans effet (M36, M37) |
+| Comptabilité | **T** | Écritures équilibrées exigées à la validation, immuables, contrepassation sans modification, aucune écriture dans une période clôturée (M38) |
+| S-15 | **T** | Statistiques avec seuil minimal (M39) ; consultation de signalement, de preuve et de conversation : motif + journal |
+| S-13 | **T** | Mise en demeure validée par une autre personne (M44) ; **cohérence contexte/utilisateur imposée par la base** (M46, D-064) |
+| Signalements | **T** (base) | Preuve obligatoire (M41) ; abus routés au niveau parent et invisibles de l'établissement visé (M42, M43) ; levée d'anonymat encadrée (M47) |
+| S-29 | **T** | SMS des signalements, messages et avertissements : gabarits fermés |
+| S-17 | partiel | Fichiers de preuve : type réel et contenu actif vérifiés (autonome) ; ClamAV, chiffrement du stockage, suppression des métadonnées EXIF : — |
+| S-30 | partiel | Le simulateur de courriel journalise une adresse masquée et jamais le contenu (testé) |
+
 ## Limites connues
 Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.

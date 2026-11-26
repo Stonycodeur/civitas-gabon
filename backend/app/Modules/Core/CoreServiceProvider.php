@@ -6,7 +6,15 @@ use App\Modules\Core\Http\Middleware\SetDatabaseContext;
 use App\Modules\Crypto\Kms;
 use App\Modules\Crypto\SimulatedKms;
 use App\Modules\Crypto\IntakeCrypto;
+use App\Modules\Mail\EmailGateway;
+use App\Modules\Mail\SimulatedEmail;
+use App\Modules\Payment\PaymentGateway;
+use App\Modules\Payment\SimulatedPayment;
 use App\Modules\Signature\SignatureProvider;
+use App\Modules\Storage\EvidenceScanner;
+use App\Modules\Storage\LocalDiskStorage;
+use App\Modules\Storage\ObjectStorage;
+use App\Modules\Storage\SimulatedScanner;
 use App\Modules\Signature\SimulatedSignature;
 use App\Modules\Sms\SimulatedSms;
 use App\Modules\Sms\SmsGateway;
@@ -28,6 +36,11 @@ class CoreServiceProvider extends ServiceProvider
         $this->app->singleton(IntakeCrypto::class, fn ($a) => new IntakeCrypto($a->make(Kms::class), (string) config('civitas.portal_intake_dek')));
         // ⚠ Passerelle SMS simulée : aucun SMS réel ; refusée en production (opérateur à raccorder).
         $this->app->singleton(SmsGateway::class, fn () => new SimulatedSms(storage_path('logs/sms-simulator.log'), app()->environment('production')));
+        // ⚠ Tous ces adapters sont des SIMULATEURS / dev : chacun REFUSE de démarrer en production (prestataires réels à raccorder, cahier 18.2).
+        $this->app->singleton(PaymentGateway::class, fn () => new SimulatedPayment(app()->environment('production')));
+        $this->app->singleton(ObjectStorage::class, fn () => new LocalDiskStorage(storage_path('app/evidence'), app()->environment('production')));
+        $this->app->singleton(EvidenceScanner::class, fn () => new SimulatedScanner(app()->environment('production')));
+        $this->app->singleton(EmailGateway::class, fn () => new SimulatedEmail(storage_path('logs/email-simulator.log'), app()->environment('production')));
         $pg = config('database.connections.pgsql');
         // Connexion « migrator » : compte distinct, réservé aux migrations.
         config(['database.connections.migrator' => array_merge($pg, [

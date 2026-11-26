@@ -4,7 +4,11 @@ use App\Modules\Archives\Http\ArchiveController as Arch;
 use App\Modules\Citizens\Http\CitizenController as Citizen;
 use App\Modules\Civil\Http\BirthController as Birth;
 use App\Modules\Civil\Http\EventController as Ev;
+use App\Modules\Finance\Http\FinanceController as Fin;
+use App\Modules\Finance\Http\StatsController as Stats;
 use App\Modules\Municipal\Http\MunicipalController as Mun;
+use App\Modules\Reports\Http\CommsController as Comms;
+use App\Modules\Reports\Http\ReportController as Rep;
 use App\Modules\Documents\Http\DocumentController as Doc;
 use App\Modules\Establishments\Http\EstablishmentController as Est;
 use App\Modules\Iam\Http\AuthController;
@@ -22,6 +26,8 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('documents/verify/{code}', [Doc::class, 'verify'])->where('code', '[A-Za-z0-9]{20}')->middleware('throttle:30,1');
     Route::post('channels/ussd/session', [UssdController::class, 'session'])->middleware('throttle:120,1');
+    Route::post('payments/webhook', [Fin::class, 'webhook'])->middleware('throttle:300,1');
+    Route::get('receipts/verify/{code}', [Fin::class, 'verifyReceipt'])->where('code', '[A-Za-z0-9]{20}')->middleware('throttle:30,1');
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
 
     Route::middleware(['auth:civitas', 'ctx'])->group(function () {
@@ -109,6 +115,36 @@ Route::prefix('api/v1')->middleware('api')->group(function () {
         Route::get('mun/mail', [Mun::class, 'mail']);
         Route::post('mun/mail', [Mun::class, 'storeMail']);
         Route::post('mun/mail/{id}/{action}', [Mun::class, 'mailAction'])->whereUuid('id')->whereIn('action', ['route', 'answer', 'archive']);
+
+        Route::post('finance/registers', [Fin::class, 'openRegister']);
+        Route::post('finance/registers/{id}/close', [Fin::class, 'closeRegister'])->whereUuid('id');
+        Route::post('finance/cash', [Fin::class, 'collectCash']);
+        Route::post('finance/payments', [Fin::class, 'initiate']);
+        Route::get('finance/receipts/{id}', [Fin::class, 'receipt'])->whereUuid('id');
+        Route::get('finance/trial-balance', [Fin::class, 'trialBalance']);
+        Route::post('finance/periods/close', [Fin::class, 'closePeriod']);
+        Route::post('finance/periods/{id}/remit', [Fin::class, 'remit'])->whereUuid('id');
+        Route::post('finance/entries/{id}/reverse', [Fin::class, 'reverse'])->whereUuid('id');
+        Route::get('stats/births', [Stats::class, 'births']);
+        Route::get('stats/supervision', [Stats::class, 'supervision']);
+
+        Route::get('reports', [Rep::class, 'index']);
+        Route::get('reports/nearby', [Rep::class, 'nearby']);
+        Route::get('reports/{id}', [Rep::class, 'show'])->whereUuid('id');
+        Route::post('reports/{id}/read', [Rep::class, 'read'])->whereUuid('id');
+        Route::post('reports/{id}/reveal', [Rep::class, 'reveal'])->whereUuid('id');
+        Route::post('reports/evidence/{id}/download', [Rep::class, 'evidence'])->whereUuid('id');
+        Route::post('reports/{id}/threads', [Comms::class, 'openReportThread'])->whereUuid('id');
+        Route::post('reports/{id}/email', [Comms::class, 'emailReporter'])->whereUuid('id');
+        Route::post('reports/{id}/{action}', [Rep::class, 'transition'])->whereUuid('id')->whereIn('action', ['acknowledge', 'request_info', 'assign', 'start', 'resolve', 'close', 'reject']);
+        Route::post('threads', [Comms::class, 'openThread']);
+        Route::post('threads/{id}/messages', [Comms::class, 'post'])->whereUuid('id');
+        Route::post('threads/{id}/read', [Comms::class, 'messages'])->whereUuid('id');
+        Route::post('threads/{id}/close', [Comms::class, 'close'])->whereUuid('id');
+        Route::post('warnings', [Comms::class, 'draftWarning']);
+        Route::post('warnings/{id}/submit', [Comms::class, 'submitWarning'])->whereUuid('id');
+        Route::post('warnings/{id}/issue', [Comms::class, 'issueWarning'])->whereUuid('id');
+        Route::post('warnings/{id}/withdraw', [Comms::class, 'withdrawWarning'])->whereUuid('id');
 
         Route::post('devices/{id}/revoke', [DeviceController::class, 'revoke'])->whereUuid('id')->middleware('perm:devices.revoke');
     });
