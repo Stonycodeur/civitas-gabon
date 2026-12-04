@@ -14,6 +14,7 @@ Plateforme nationale multisite de gestion municipale, d'état civil et de servic
 | 6 | Mariages, décès, reconnaissances, mentions, citoyens, archives (métadonnées, OCR), réclamations, courriers ; **garde-fous d'attribution des droits** | **Base : 535 tests**, 12 mutations détectées. Contrôleurs écrits, non exécutés. Stockage objet, ClamAV, PDF/A : non faits |
 | 7 | Finances : caisse, paiements (adapter simulé), reçus, comptabilité en partie double, statistiques agrégées, supervision | **Base : 789 tests** (dont 12 mutations détectées sur les Étapes 7-8) ; briques autonomes : 48 tests |
 | 8* | **Espace Signalements** (preuve obligatoire, géolocalisation), messagerie, courriels, avertissements de la mairie | Base testée ; contrôleurs, 7 vues, JS : écrits, **non exécutés** |
+| V | **Vérification d'ensemble** : audit PHP↔base (0 écart sur 99 appels, 339 colonnes, 140 routes), audit statique (655 références, 123 appels, 17 vues), banc d'essai de bout en bout (102 vérifications, contrôleurs exécutés contre la vraie base) | Fait ; **1 défaut réel corrigé** (blocage de l'audit, D-065) |
 | 8–10 | Console Filament, durcissement, recette | Non fait |
 
 ## Structure

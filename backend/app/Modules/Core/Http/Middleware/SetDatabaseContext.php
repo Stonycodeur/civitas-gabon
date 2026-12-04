@@ -47,6 +47,8 @@ class SetDatabaseContext
         } catch (\Throwable $e) {
             if (DB::transactionLevel() > 0) DB::rollBack();
             throw $e;
+        } finally {
+            AuditLogger::flush();   // après commit/rollback : jamais pendant que la transaction principale tient le verrou de la chaîne
         }
     }
 }

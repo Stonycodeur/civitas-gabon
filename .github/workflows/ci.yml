@@ -19,6 +19,8 @@ jobs:
         run: |
           for f in README.md SECURITY.md LICENSE docs/DECISIONS.md docs/ARCHITECTURE.md docs/SECURITY.md .env.example docker-compose.yml; do
             test -f "$f" || { echo "Manquant: $f"; exit 1; }; done
+      - name: Audit statique PHP/Blade (classes non importées, méthodes, variables de vues)
+        run: python3 infra/audit/php_static_audit.py
       - name: Aucun .env versionné
         run: "! git ls-files | grep -E '(^|/)\\.env$'"
   # Tests de la couche base : RLS forcée, isolation, audit chaîné, habilitations, sessions (PostgreSQL 17, comptes applicatifs réels).
@@ -34,6 +36,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: PGHOST=localhost SUPER_PW=ci_only_password bash infra/tests/db/run.sh
+      - name: Extensions PHP nécessaires aux audits
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq php-cli php-pgsql php-mbstring
+      # Audit PHP <-> base : fonctions (existence, arguments, droits), colonnes lues/écrites, routes, vues, configuration (outil validé par injection de défauts).
+      - run: PGHOST=localhost PGPASSWORD=ci_only_password python3 infra/audit/integration_audit.py
+      # Banc d'essai de bout en bout : exécute le vrai code des contrôleurs (mini-simulation de Laravel) contre la base migrée, avec le compte applicatif réel.
+      - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/e2e/harness.php
   # Chiffrement par enveloppe : test autonome (sans Laravel ni base).
   crypto:
     runs-on: ubuntu-latest

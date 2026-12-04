@@ -72,6 +72,7 @@ class CoreServiceProvider extends ServiceProvider
             ]);
         });
 
+        $this->app->terminating(fn () => \App\Modules\Audit\AuditLogger::flush());   // routes sans transaction (connexion, retours du prestataire…)
         Route::aliasMiddleware('ctx', SetDatabaseContext::class);
         Route::aliasMiddleware('perm', RequirePermission::class);
         $this->loadRoutesFrom(__DIR__.'/routes.php');

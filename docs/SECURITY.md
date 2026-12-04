@@ -98,5 +98,14 @@ Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · *
 | S-17 | partiel | Fichiers de preuve : type réel et contenu actif vérifiés (autonome) ; ClamAV, chiffrement du stockage, suppression des métadonnées EXIF : — |
 | S-30 | partiel | Le simulateur de courriel journalise une adresse masquée et jamais le contenu (testé) |
 
+## Vérification d'ensemble
+| Réf. | Statut | Preuve / remarque |
+|---|---|---|
+| S-14 | **T** | Écriture d'audit différée (D-065) : plus de blocage sur la chaîne ; une requête refusée est quand même journalisée ; banc d'essai E3 |
+| S-02, S-13 | **T** | Banc d'essai : agent sans habilitation refusé à l'inscription, auteur refusé à l'instruction/validation, signature par un tiers, appareil non approuvé par son propriétaire |
+| S-10 | **T** | Retour de paiement : signature absente/fausse = 401, montant différent rejeté, rejeu = DUPLICATE, vérifié par l'exécution du contrôleur |
+| S-11 | **T** | Synchronisation : version périmée = CONFLICT, jamais d'écrasement ; actions de validation hors connexion rejetées |
+| S-29 | **T** | USSD : signature opérateur, rejeu de session, limitation par numéro, suivi sans donnée nominative |
+
 ## Limites connues
 Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.
