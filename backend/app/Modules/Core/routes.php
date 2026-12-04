@@ -20,17 +20,17 @@ use App\Modules\Sync\Http\SyncController as Sync;
 use App\Modules\Territories\Http\TerritoryController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('api/v1')->middleware('api')->group(function () {
+Route::prefix('api/v1')->middleware(['api', 'api.headers'])->group(function () {
     Route::get('setup/status', [SetupController::class, 'status']);
     Route::post('setup/first-run', [SetupController::class, 'firstRun'])->middleware('throttle:5,1');
-    Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::get('documents/verify/{code}', [Doc::class, 'verify'])->where('code', '[A-Za-z0-9]{20}')->middleware('throttle:30,1');
     Route::post('channels/ussd/session', [UssdController::class, 'session'])->middleware('throttle:120,1');
     Route::post('payments/webhook', [Fin::class, 'webhook'])->middleware('throttle:300,1');
     Route::get('receipts/verify/{code}', [Fin::class, 'verifyReceipt'])->where('code', '[A-Za-z0-9]{20}')->middleware('throttle:30,1');
     Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
 
-    Route::middleware(['auth:civitas', 'ctx'])->group(function () {
+    Route::middleware(['auth:civitas', 'throttle:api', 'ctx'])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::post('auth/password', [AuthController::class, 'changePassword'])->name('auth.password');

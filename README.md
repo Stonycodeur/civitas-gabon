@@ -15,7 +15,9 @@ Plateforme nationale multisite de gestion municipale, d'état civil et de servic
 | 7 | Finances : caisse, paiements (adapter simulé), reçus, comptabilité en partie double, statistiques agrégées, supervision | **Base : 789 tests** (dont 12 mutations détectées sur les Étapes 7-8) ; briques autonomes : 48 tests |
 | 8* | **Espace Signalements** (preuve obligatoire, géolocalisation), messagerie, courriels, avertissements de la mairie | Base testée ; contrôleurs, 7 vues, JS : écrits, **non exécutés** |
 | V | **Vérification d'ensemble** : audit PHP↔base (0 écart sur 99 appels, 339 colonnes, 140 routes), audit statique (655 références, 123 appels, 17 vues), banc d'essai de bout en bout (102 vérifications, contrôleurs exécutés contre la vraie base) | Fait ; **1 défaut réel corrigé** (blocage de l'audit, D-065) |
-| 8–10 | Console Filament, durcissement, recette | Non fait |
+| 9 | Durcissement : en-têtes de sécurité de l'API, limitation de débit par compte/IP/route, CORS, audit du portail (WCAG, CSP, poids), contrôle « pas de cryptographie maison » | Écrit ; **non exécuté sous Laravel** ; briques testées seules (23) ; 5 défauts du portail corrigés |
+| 10 | Recette : R1-R15, restauration après sinistre (R9), `docs/RAPPORT_CONFORMITE.md` | Rapport généré ; verdict : **non recevable en l'état** |
+| 8 | Console Filament | **Non fait** (Laravel absent de l'environnement) |
 
 ## Structure
 `backend/` Laravel (monolithe modulaire) · `mobile/` Flutter + SQLCipher · `portal/` PWA (Blade, servie par le backend) ·

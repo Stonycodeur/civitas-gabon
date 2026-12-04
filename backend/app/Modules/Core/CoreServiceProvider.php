@@ -1,7 +1,9 @@
 <?php
 namespace App\Modules\Core;
 
+use App\Modules\Core\Http\Middleware\ApiHeaders;
 use App\Modules\Core\Http\Middleware\RequirePermission;
+use App\Modules\Core\RateLimitKeys;
 use App\Modules\Core\Http\Middleware\SetDatabaseContext;
 use App\Modules\Crypto\Kms;
 use App\Modules\Crypto\SimulatedKms;
@@ -22,6 +24,8 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -75,6 +79,10 @@ class CoreServiceProvider extends ServiceProvider
         $this->app->terminating(fn () => \App\Modules\Audit\AuditLogger::flush());   // routes sans transaction (connexion, retours du prestataire…)
         Route::aliasMiddleware('ctx', SetDatabaseContext::class);
         Route::aliasMiddleware('perm', RequirePermission::class);
+        Route::aliasMiddleware('api.headers', ApiHeaders::class);
+        // Limitation de débit par IP, par compte et par route (cahier 10.8, S-18). Les limiteurs numériques (throttle:N,M) restent par IP + route.
+        RateLimiter::for('api', fn (Request $r) => [Limit::perMinute(240)->by(RateLimitKeys::api($r->user()?->id, $r->ip())), Limit::perMinute(900)->by(RateLimitKeys::apiIp($r->ip()))]);
+        RateLimiter::for('login', fn (Request $r) => [Limit::perMinute(5)->by(RateLimitKeys::login($r->ip(), (string) $r->input('email'))), Limit::perMinute(30)->by(RateLimitKeys::loginIp($r->ip()))]);
         $this->loadRoutesFrom(__DIR__.'/routes.php');
         $this->loadRoutesFrom(__DIR__.'/../Portal/routes.php');
     }

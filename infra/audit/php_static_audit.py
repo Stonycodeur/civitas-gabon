@@ -92,6 +92,21 @@ for v in glob.glob(BACK + '/resources/views/**/*.blade.php', recursive=True):
     for k in ks: provided |= k
     for var in sorted(used - defined - provided): issue('VARIABLE', name, f'${var} utilisée dans la vue mais transmise par aucun contrôleur')
 print(f'[c] vues Blade vérifiées : {nv}')
+# ---- (d) S-20 : aucune cryptographie maison ----
+WEAK = ('md5', 'sha1', 'crc32', 'rand', 'mt_rand', 'srand', 'mt_srand', 'uniqid', 'str_shuffle', 'array_rand', 'shuffle', 'crypt', 'mcrypt_encrypt', 'openssl_encrypt_ecb')
+ALLOWED_PRIMS = ('Modules/Crypto/', 'Modules/Sync/DeviceSignature.php', 'Modules/Payment/WebhookSignature.php', 'Modules/Payment/SimulatedPayment.php', 'Modules/Portal/OtpService.php',
+                 'Modules/Signature/', 'Modules/Storage/EvidenceValidator.php', 'Modules/Core/RateLimitKeys.php', 'Modules/Finance/Http/FinanceController.php', 'Modules/Portal/Http/UssdController.php', 'Modules/Iam/')
+nd = 0
+for f, s_ in files.items():
+    code = strip(s_)
+    if 'tests/' in f: continue
+    for fn in WEAK:
+        for m in re.finditer(r'(?<![\w>:$])' + fn + r'\s*\(', code):
+            nd += 1; issue('CRYPTO', f'{rel(f)}:{code.count(chr(10), 0, m.start()) + 1}', f'{fn}() interdite (non cryptographique ou obsolète) : utiliser random_bytes / hash_hmac / bibliothèque standard')
+    for m in re.finditer(r'(?<![\w>:$])(openssl_(?:encrypt|decrypt|sign|verify|private_encrypt|public_decrypt)|sodium_crypto_\w+|hash_pbkdf2|password_hash|mcrypt_\w+)\s*\(', code):
+        nd += 1
+        if not any(a in f for a in ALLOWED_PRIMS): issue('CRYPTO', f'{rel(f)}:{code.count(chr(10), 0, m.start()) + 1}', f'{m.group(1)}() utilisée hors des modules prévus pour la cryptographie (S-20)')
+print(f'[d] appels cryptographiques ou de hasard contrôlés : {nd}')
 print('\n=== RÉSULTAT : %d problème(s) ===' % len(issues))
 for k, w, m in issues: print(f'  [{k}] {w} — {m}')
 sys.exit(1 if issues else 0)

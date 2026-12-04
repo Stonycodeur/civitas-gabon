@@ -21,6 +21,8 @@ jobs:
             test -f "$f" || { echo "Manquant: $f"; exit 1; }; done
       - name: Audit statique PHP/Blade (classes non importées, méthodes, variables de vues)
         run: python3 infra/audit/php_static_audit.py
+      - name: Audit du portail (poids, CSP, accessibilité, contrastes WCAG)
+        run: python3 infra/audit/portal_audit.py
       - name: Aucun .env versionné
         run: "! git ls-files | grep -E '(^|/)\\.env$'"
   # Tests de la couche base : RLS forcée, isolation, audit chaîné, habilitations, sessions (PostgreSQL 17, comptes applicatifs réels).
@@ -42,6 +44,8 @@ jobs:
       - run: PGHOST=localhost PGPASSWORD=ci_only_password python3 infra/audit/integration_audit.py
       # Banc d'essai de bout en bout : exécute le vrai code des contrôleurs (mini-simulation de Laravel) contre la base migrée, avec le compte applicatif réel.
       - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/e2e/harness.php
+      # R9 : sauvegarde, restauration dans une base neuve, comparaison d'intégrité et d'isolation
+      - run: PGHOST=localhost SUPER_PW=ci_only_password bash infra/tests/recovery_test.sh
   # Chiffrement par enveloppe : test autonome (sans Laravel ni base).
   crypto:
     runs-on: ubuntu-latest
@@ -54,6 +58,7 @@ jobs:
       - run: php backend/tests/Standalone/portal_test.php
       - run: php backend/tests/Standalone/intake_test.php
       - run: php backend/tests/Standalone/finance_test.php
+      - run: php backend/tests/Standalone/hardening_test.php
   # ⚠ Job NON VÉRIFIÉ à la date de l'Étape 1 (Composer indisponible dans l'environnement de génération) : peut nécessiter des corrections.
   backend:
     runs-on: ubuntu-latest
@@ -99,6 +104,16 @@ jobs:
         working-directory: backend
       - run: vendor/bin/pest
         working-directory: backend
+      # ⚠ NON VÉRIFIÉ : S-21. Analyse des vulnérabilités des dépendances et inventaire logiciel (SBOM). Le composer.lock généré au premier passage doit être versionné.
+      - run: composer audit
+        working-directory: backend
+      - run: |
+          composer config allow-plugins.cyclonedx/cyclonedx-php-composer true
+          composer require --dev cyclonedx/cyclonedx-php-composer --no-interaction
+          composer CycloneDX:make-sbom --output-format=JSON --output-file=sbom.json
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        with: { name: sbom, path: backend/sbom.json }
   # ⚠ Job NON VÉRIFIÉ : le code Flutter n'a jamais été compilé (aucun SDK dans l'environnement de génération).
   mobile:
     runs-on: ubuntu-latest

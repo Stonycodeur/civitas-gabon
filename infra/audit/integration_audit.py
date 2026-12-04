@@ -115,6 +115,19 @@ cat = {r[0] for r in sql("SELECT code FROM iam.permissions")}
 for p in sorted(used - cat): issue('PERMISSION', 'sql', f'permission {p} utilisée mais absente du catalogue')
 for (p,) in sql("SELECT p.code FROM iam.permissions p WHERE NOT EXISTS (SELECT 1 FROM iam.role_permissions rp WHERE rp.permission_code=p.code)"): issue('PERMISSION', 'catalogue', f'permission {p} donnée à AUCUN rôle')
 print(f'[5] permissions : {len(cat)} au catalogue, {len(used)} utilisées par la base')
+prov = open(BACK + '/app/Modules/Core/CoreServiceProvider.php').read()
+defined_alias = set(re.findall(r"aliasMiddleware\('([\w.]+)'", prov)); defined_lim = set(re.findall(r"RateLimiter::for\('(\w+)'", prov)); nref = 0
+for mw in re.findall(r"middleware\(\[?([^)]*?)\]?\)", routes):
+    for m in re.findall(r"'([\w.:,\-]+)'", mw):
+        nref += 1; name = m.split(':')[0]
+        if name in ('api', 'web', 'auth', 'throttle', 'guest', 'signed', 'verified'):
+            if name == 'throttle' and not re.fullmatch(r'\d+,\d+', m.split(':', 1)[1]) and m.split(':', 1)[1] not in defined_lim: issue('LIMITEUR', 'routes', f'limiteur « {m} » référencé mais non défini (RateLimiter::for)')
+            continue
+        if name not in defined_alias: issue('ALIAS', 'routes', f'intergiciel « {name} » référencé mais aucun alias enregistré')
+for line in routes.split('\n'):
+    if "auth:civitas" in line and 'Route::middleware' in line and 'throttle' not in line: issue('LIMITATION', 'routes', 'groupe authentifié sans limitation de débit')
+    if "Route::prefix('api/v1')" in line and 'api.headers' not in line: issue('EN-TETES', 'routes', 'API sans en-têtes de sécurité')
+print(f'[6] références d\'intergiciels et de limiteurs vérifiées : {nref} (définis : {len(defined_alias)} alias, {len(defined_lim)} limiteurs)')
 print('\n=== RÉSULTAT : %d problème(s) ===' % len(issues), dict(collections.Counter(k for k, *_ in issues)))
 for k, w, m in issues: print(f'  [{k}] {w} — {m}')
 sys.exit(1 if issues else 0)
