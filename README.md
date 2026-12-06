@@ -6,7 +6,11 @@ Plateforme nationale multisite de gestion municipale, d'état civil et de servic
 | Étape | Contenu | Statut |
 |---|---|---|
 | 0 | Fondations (structure, Docker, CI, docs, hooks) | Fait (non exécuté : voir ci-dessous) |
-| 1–10 | Socle, état civil, documents, offline, PWA, … recette | Non fait |
+| 1 | Socle : identité, établissements, RLS, audit chaîné | **Base de données testée (87 tests, PG16)** ; couche Laravel écrite, non exécutée (voir docs/SECURITY.md) |
+| 2 | État civil : naissance de bout en bout (règles versionnées, workflow, séparation des tâches, actes immuables, rectification, chiffrement) | **Base : 171 tests exécutés ; chiffrement : 18 tests exécutés** ; contrôleurs/HTTP écrits, non exécutés |
+| 3 | Documents : demandes, délivrance, signature (adapter simulé), vérification publique | **Base : 221 tests exécutés** ; contrôleurs écrits, non exécutés. PDF/A, QR image, stockage chiffré, ClamAV : non faits |
+| 4 | Offline-First : synchronisation signée, idempotente, conflits, quarantaine ; client Flutter | **Base : 283 tests exécutés ; signature : 22 ; chiffrement : 18**. API et client Flutter écrits, **non exécutés / non compilés** |
+| 5–10 | Portail PWA, finances, console Filament, durcissement, recette | Non fait |
 
 ## Structure
 `backend/` Laravel (monolithe modulaire) · `mobile/` Flutter + SQLCipher · `portal/` PWA (Blade, servie par le backend) ·
@@ -18,7 +22,18 @@ cp .env.example .env        # renseigner des mots de passe de DEV (jamais de val
 sh infra/scripts/setup-hooks.sh
 docker compose up -d        # PostgreSQL 17, Redis, MinIO, ClamAV
 ```
-Le backend Laravel est initialisé à l'Étape 1.
+Backend (nécessite PHP 8.4+, Composer, rsync) :
+```sh
+sh infra/scripts/bootstrap-backend.sh          # génère le squelette Laravel sans écraser le dépôt, installe les dépendances
+# renseigner .env (mots de passe de DEV), puis :
+sh infra/scripts/db-init.sh                    # rôles et extensions (superutilisateur)
+cd backend && php artisan key:generate && php artisan migrate --database=migrator
+vendor/bin/pest
+```
+Tests de la base seule (PostgreSQL requis) : `SUPER_PW=… bash infra/tests/db/run.sh`.
+
+## Publier sur GitHub
+`gh auth login` puis `sh infra/scripts/publish.sh` (aucun jeton n'est lu par le script), ou appliquer les `.patch` avec `git am`.
 
 ## Documentation
 `docs/DECISIONS.md` · `docs/ARCHITECTURE.md` · `docs/SECURITY.md`

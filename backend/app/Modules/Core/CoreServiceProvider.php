@@ -1,0 +1,60 @@
+<?php
+namespace App\Modules\Core;
+
+use App\Modules\Core\Http\Middleware\RequirePermission;
+use App\Modules\Core\Http\Middleware\SetDatabaseContext;
+use App\Modules\Crypto\Kms;
+use App\Modules\Crypto\SimulatedKms;
+use App\Modules\Signature\SignatureProvider;
+use App\Modules\Signature\SimulatedSignature;
+use Illuminate\Auth\GenericUser;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
+
+class CoreServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // ⚠ Simulateur de KMS : refusé en production (cahier 18.2 : KMS/HSM national à raccorder).
+        $this->app->singleton(Kms::class, fn () => new SimulatedKms((string) config('civitas.kms_sim_key'), app()->environment('production')));
+        // ⚠ Signature SIMULÉE (sans valeur juridique) : refusée en production.
+        $this->app->singleton(SignatureProvider::class, fn () => new SimulatedSignature((string) config('civitas.signature_sim_key'), app()->environment('production')));
+        $pg = config('database.connections.pgsql');
+        // Connexion « migrator » : compte distinct, réservé aux migrations.
+        config(['database.connections.migrator' => array_merge($pg, [
+            'username' => env('DB_MIGRATION_USERNAME'), 'password' => env('DB_MIGRATION_PASSWORD')])]);
+        // Connexion « audit » : transactions courtes et séparées, pour ne pas tenir le verrou de la chaîne pendant une requête.
+        config(['database.connections.audit' => $pg]);
+        config(['auth.guards.civitas' => ['driver' => 'civitas-token']]);
+        // Argon2id IMPOSÉ (cahier 10.2), quel que soit le squelette ; la base refuse de toute façon un autre algorithme (CHECK).
+        config(['hashing.driver' => 'argon2id', 'hashing.argon' => ['memory' => 65536, 'time' => 4, 'threads' => 1]]);
+    }
+
+    public function boot(): void
+    {
+        if (app()->environment('production') && config('civitas.demo_mode')) {
+            throw new \RuntimeException('DEMO_MODE doit être désactivé en production (S-24).');
+        }
+
+        // Authentification par jeton opaque : le jeton n'est jamais stocké, seule son empreinte SHA-256 l'est.
+        // La résolution passe par une fonction SQL d'avant-authentification (la RLS échoue fermé sans contexte).
+        Auth::viaRequest('civitas-token', function (Request $r) {
+            $token = $r->bearerToken();
+            if (! $token || strlen($token) > 256) return null;
+            $row = DB::selectOne("select * from iam.authenticate_token(decode(?, 'hex'))", [hash('sha256', $token)]);
+            if (! $row) return null;
+            return new GenericUser([
+                'id' => $row->r_user_id, 'establishment_id' => $row->r_establishment_id,
+                'establishment_path' => $row->r_establishment_path, 'must_change_password' => $row->r_must_change_password,
+                'device_id' => $row->r_device_id, 'family_id' => $row->r_family_id,
+            ]);
+        });
+
+        Route::aliasMiddleware('ctx', SetDatabaseContext::class);
+        Route::aliasMiddleware('perm', RequirePermission::class);
+        $this->loadRoutesFrom(__DIR__.'/routes.php');
+    }
+}
