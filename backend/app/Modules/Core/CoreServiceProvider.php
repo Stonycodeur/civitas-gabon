@@ -48,7 +48,7 @@ class CoreServiceProvider extends ServiceProvider
         $pg = config('database.connections.pgsql');
         // Connexion « migrator » : compte distinct, réservé aux migrations.
         config(['database.connections.migrator' => array_merge($pg, [
-            'username' => env('DB_MIGRATION_USERNAME'), 'password' => env('DB_MIGRATION_PASSWORD')])]);
+            'username' => config('civitas.migration_username'), 'password' => config('civitas.migration_password')])]);
         // Connexion « audit » : transactions courtes et séparées, pour ne pas tenir le verrou de la chaîne pendant une requête.
         config(['database.connections.audit' => $pg]);
         config(['auth.guards.civitas' => ['driver' => 'civitas-token']]);

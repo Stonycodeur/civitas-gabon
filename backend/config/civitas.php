@@ -11,6 +11,11 @@ return [
     'ussd_secret' => env('USSD_SHARED_SECRET'),           // secret partagé avec l'opérateur (signature des requêtes USSD)
     'portal_intake_dek' => env('PORTAL_INTAKE_DEK_WRAPPED'), // clé de réception des dépôts avant connexion, enveloppée par le KMS
     'kiosk' => (bool) env('PORTAL_KIOSK', false),         // true sur une borne : fin de session automatique, aucune donnée conservée
+    'ctx_secret' => env('CTX_SECRET'),                       // secret de scellement du contexte (hex, 32 octets min.), aussi installé en base
+    'migration_username' => env('DB_MIGRATION_USERNAME'),   // compte de migration distinct du compte applicatif
+    'migration_password' => env('DB_MIGRATION_PASSWORD'),
+    'scan_service_user_id' => env('SCAN_SERVICE_USER_ID'),  // compte de service d'analyse antivirus
+    'scan_service_path' => env('SCAN_SERVICE_PATH'),
     'payment_webhook_secret' => env('PAYMENT_WEBHOOK_SECRET'),  // secret partagé avec le prestataire de paiement (signature HMAC des retours)
     'receipt_seal_key' => env('RECEIPT_SEAL_KEY'),              // clé du sceau des reçus (base64, 32 octets) : hors base de données
     'access_ttl_minutes' => 15,                           // jeton d'accès : 15 minutes maximum

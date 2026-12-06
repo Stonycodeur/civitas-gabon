@@ -60,6 +60,7 @@ class DocumentController extends Controller
                 $sets[] = "issued_sha256 = decode(?, 'hex')"; $b[] = $hash;
             }
             $b[] = $id;
+            // sql-dynamique-ok: colonnes figées dans le code ($sets) ; les valeurs sont liées (?), jamais concaténées
             $row = DB::selectOne('update doc.requests set '.implode(', ', $sets).' where id = ? returning id, reference, status', $b);
             if (! $row) return $this->notFound();
             AuditLogger::log($r, 'doc.request_'.$action, 'doc_request', $id, null, ['to' => $to]);

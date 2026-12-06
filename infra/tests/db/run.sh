@@ -11,12 +11,12 @@ for f in "$(dirname "$0")"/step*.sh; do bash -n "$f" || { echo "ERREUR DE SYNTAX
 sup() { PGPASSWORD=$SUPER_PW psql -U $SUPERUSER -d ${DB_OVERRIDE:-$DB} -v ON_ERROR_STOP=1 -qtAX "$@"; }
 mig() { PGPASSWORD=$MIG_PW psql -U civitas_migrator -d $DB -v ON_ERROR_STOP=1 -qtAX "$@"; }
 # app <chemin|-> <nominatif 0|1> <sql> : une transaction avec contexte, exécutée avec le compte applicatif
-app() { local p=$1 n=$2; shift 2
-  { echo "BEGIN;"; [ "$p" != "-" ] && echo "SET LOCAL app.est_path = '$p';"; [ "$n" = 1 ] && echo "SET LOCAL app.nominative_scope = 'descendants';"; echo "$*"; echo "COMMIT;"; } \
+app() { local p=$1 n=$2; shift 2; local pp=""; [ "$p" != "-" ] && pp=$p; local nn=""; [ "$n" = 1 ] && nn=descendants
+  { echo "BEGIN;"; [ "$p" != "-" ] && echo "SET LOCAL app.est_path = '$p';"; [ "$n" = 1 ] && echo "SET LOCAL app.nominative_scope = 'descendants';"; echo "SET LOCAL app.ctx_sig = '$(sig "$pp||$nn")';"; echo "$*"; echo "COMMIT;"; } \
   | PGPASSWORD=$APP_PW psql -U civitas_app -d $DB -qtAX -v ON_ERROR_STOP=1 -f - 2>&1; }
 # appu <chemin|-> <nominatif 0|1> <user_id> <sql> : comme app(), avec l'utilisateur authentifié (app.user_id)
-appu() { local p=$1 n=$2 u=$3; shift 3
-  { echo "BEGIN;"; [ "$p" != "-" ] && echo "SET LOCAL app.est_path = '$p';"; [ "$n" = 1 ] && echo "SET LOCAL app.nominative_scope = 'descendants';"; echo "SET LOCAL app.user_id = '$u';"; echo "$*"; echo "COMMIT;"; } \
+appu() { local p=$1 n=$2 u=$3; shift 3; local pp=""; [ "$p" != "-" ] && pp=$p; local nn=""; [ "$n" = 1 ] && nn=descendants
+  { echo "BEGIN;"; [ "$p" != "-" ] && echo "SET LOCAL app.est_path = '$p';"; [ "$n" = 1 ] && echo "SET LOCAL app.nominative_scope = 'descendants';"; echo "SET LOCAL app.user_id = '$u';"; echo "SET LOCAL app.ctx_sig = '$(sig "$pp|$u|$nn")';"; echo "$*"; echo "COMMIT;"; } \
   | PGPASSWORD=$APP_PW psql -U civitas_app -d $DB -qtAX -v ON_ERROR_STOP=1 -f - 2>&1; }
 eq()  { if [ "$3" = "$2" ]; then PASS=$((PASS+1)); echo "  ok   $1"; else FAIL=$((FAIL+1)); echo "  FAIL $1 (attendu '$2', obtenu '$3')"; fi; }
 err() { if echo "$3" | grep -qi -- "$2"; then PASS=$((PASS+1)); echo "  ok   $1"; else FAIL=$((FAIL+1)); echo "  FAIL $1 (erreur attendue '$2', obtenu '$3')"; fi; }
@@ -24,7 +24,10 @@ err() { if echo "$3" | grep -qi -- "$2"; then PASS=$((PASS+1)); echo "  ok   $1"
 echo "== Préparation de la base"
 DB_OVERRIDE=postgres sup -c "DROP DATABASE IF EXISTS $DB" -c "DROP ROLE IF EXISTS civitas_app" -c "DROP ROLE IF EXISTS civitas_migrator" -c "DROP ROLE IF EXISTS civitas_auth" -c "CREATE DATABASE $DB" || exit 2
 sup -v migrator_pw="$MIG_PW" -v app_pw="$APP_PW" -f "$SQLDIR/000_roles.sql" -c "ALTER DATABASE $DB OWNER TO civitas_migrator" -c "GRANT ALL ON SCHEMA public TO civitas_migrator" || exit 2
-for f in 001_base 002_security 003_seed_reference 004_grants 005_civil 006_documents 007_sync 008_portal 009_civil_events 010_finance 011_reports; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
+for f in 001_base 002_security 003_seed_reference 004_grants 005_civil 006_documents 007_sync 008_portal 009_civil_events 010_finance 011_reports 012_context_seal; do mig -f "$SQLDIR/$f.sql" || { echo "Migration $f en échec"; exit 2; }; done
+# Secret de scellement du contexte : installé par le superutilisateur ; le compte applicatif ne peut ni le lire ni l'écrire.
+CTX_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'); sup -c "SELECT app.set_ctx_secret(decode('$CTX_SECRET','hex'))" >/dev/null || { echo "Installation du secret de contexte en échec"; exit 2; }
+sig() { printf '%s' "$1" | openssl dgst -sha256 -mac HMAC -macopt hexkey:$CTX_SECRET -r | cut -d' ' -f1; }
 H='$argon2id$v=19$m=65536,t=4,p=1$ZmFrZXNhbHQ$ZmFrZWhhc2g'   # empreinte FICTIVE
 
 echo "== Première configuration"
@@ -177,6 +180,7 @@ source "$(dirname "$0")/step5.sh"
 source "$(dirname "$0")/step6.sh"
 source "$(dirname "$0")/step7.sh"
 source "$(dirname "$0")/step8.sh"
+source "$(dirname "$0")/step9.sh"
 
 echo "== T9 audit : ajout seul, chaîné, concurrent, altération détectée"
 app gabon.estuaire.libreville.arr1 0 "INSERT INTO audit.logs(user_id,action,resource,motive) VALUES ('$A1','test.consult','birth','verification');" >/dev/null
@@ -202,5 +206,7 @@ eq "chaîne rétablie" "" "$(app - 0 "SELECT audit.verify_chain();")"
 LAST=$(sup -c "SELECT max(chain_pos) FROM audit.logs")
 sup -c "SET session_replication_role = replica; DELETE FROM audit.logs WHERE chain_pos=$LAST;"
 eq "suppression de la dernière ligne détectée" "$LAST" "$(app - 0 "SELECT audit.verify_chain();")"
+sup -c "SET session_replication_role = replica; UPDATE audit.chain_head SET last_pos=(SELECT max(chain_pos) FROM audit.logs), last_hash=(SELECT hash FROM audit.logs ORDER BY chain_pos DESC LIMIT 1);" >/dev/null   # répare la chaîne : la suite (banc d'essai, attaques, restauration) exige une chaîne intacte
+eq "chaîne réparée après le test destructif (état sain pour la suite)" "" "$(app - 0 "SELECT audit.verify_chain();")"
 
 echo; echo "Résultat : $PASS réussis, $FAIL échoués"; [ $FAIL -eq 0 ]

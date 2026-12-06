@@ -35,6 +35,7 @@ class ReportController extends Controller
         $q = 'select '.self::COLS.' from mun.reports where true'; $b = [];
         if ($r->filled('status')) { $q .= ' and status = ?'; $b[] = $r->query('status'); }
         if ($r->filled('category')) { $q .= ' and category = ?'; $b[] = $r->query('category'); }
+        // sql-dynamique-ok: fragments figés choisis par le code ; filtres liés (?) ; limite constante
         return ['data' => array_map(fn ($x) => $this->withLinks($x), DB::select($q.' order by submitted_at desc nulls last limit 100', $b))];
     }
 
@@ -64,6 +65,7 @@ class ReportController extends Controller
         if ($action === 'resolve') { $sets[] = "resolution_enc = decode(?, 'base64')"; $b[] = base64_encode($this->intake->seal(['text' => (string) ($d['text'] ?? '')])); }
         $b[] = $id;
         return $this->guard(function () use ($r, $id, $action, $sets, $b) {
+            // sql-dynamique-ok: colonnes figées dans le code ($sets) ; les valeurs sont liées (?), jamais concaténées
             $row = DB::selectOne('update mun.reports set '.implode(', ', $sets).' where id = ? returning id, reference, status, version', $b);
             if (! $row) return $this->notFound();
             AuditLogger::log($r, 'mun.report_'.$action, 'report', $id);

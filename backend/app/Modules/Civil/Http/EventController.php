@@ -66,6 +66,7 @@ class EventController extends Controller
         return $this->guard(function () use ($r, $id, $to, $action, $d, $cur) {
             $sql = 'update civil.events set status = ?'.(! empty($d['reason']) ? ", status_reason_enc = decode(?, 'base64')" : '').' where id = ? returning id, reference, status, version';
             $b = [$to]; if (! empty($d['reason'])) $b[] = $this->vault->seal($cur->establishment_id, $d['reason']); $b[] = $id;
+            // sql-dynamique-ok: fragment figé conditionnel ; la raison est liée (?), jamais concaténée
             $row = DB::selectOne($sql, $b);
             AuditLogger::log($r, 'civil.event_'.$action, 'event', $id, null, ['to' => $to]);
             return ['data' => $row];

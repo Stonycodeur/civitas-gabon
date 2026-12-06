@@ -42,6 +42,7 @@ class MunicipalController extends Controller
             if ($action === 'assign') { $sets[] = 'assigned_to = ?'; $b[] = $d['assigned_to'] ?? null; }
             if (in_array($action, ['resolve', 'reject'], true)) { $sets[] = "resolution_enc = decode(?, 'base64')"; $b[] = $this->vault->seal($est, (string) ($d['text'] ?? '')); }
             $b[] = $id;
+            // sql-dynamique-ok: colonnes figées dans le code ($sets) ; les valeurs sont liées (?), jamais concaténées
             $row = DB::selectOne('update mun.complaints set '.implode(', ', $sets).' where id = ? returning id, reference, status, version', $b);
             if (! $row) return $this->notFound();
             AuditLogger::log($r, 'mun.complaint_'.$action, 'complaint', $id);
@@ -67,6 +68,7 @@ class MunicipalController extends Controller
     {
         $d = $r->validate(['routed_to' => 'required_if:action,route|nullable|string|max:100']);
         return $this->guard(function () use ($r, $id, $d, $action) {
+            // sql-dynamique-ok: fragment figé conditionnel (action connue) ; valeurs liées (?)
             $row = DB::selectOne('update mun.mail set status = ?'.($action === 'route' ? ', routed_to = ?' : '').' where id = ? returning id, reference, status', array_values(array_filter([self::M_ACTIONS[$action], $action === 'route' ? $d['routed_to'] : null, $id], fn ($x) => $x !== null)));
             if (! $row) return $this->notFound();
             return ['data' => $row];

@@ -85,8 +85,9 @@ namespace {
     function app() { return new class { public function environment($e = null) { return $e === null ? 'testing' : $e === 'testing'; } }; }
     function response($c = null, $s = 200) { if (func_num_args() === 0) return new \Illuminate\Http\ResponseFactory(); return new \Illuminate\Http\Response($c, $s); }
     function back() { return new \Illuminate\Http\RedirectResponse('back'); } function redirect($u = '/') { return new \Illuminate\Http\RedirectResponse($u); }
-    function view($n, $d = []) { return new \Illuminate\Http\ViewResponse($n, $d); } function cookie(...$a) { return $a; }
-    function session($k = null, $d = null) { return $_SESSION[$k] ?? $d; }
+    function view($n, $d = []) { return new \Illuminate\Http\ViewResponse($n, $d); } function cookie(...$a) { if (!$a) return new class { public function forget($n, $p = '/') { return ['forget', $n, $p]; } }; return $a; }
+    function session($k = null, $d = null) { if ($k === null) return \Session::store(); return $_SESSION[$k] ?? $d; }
+    function now() { return new class { public function lt($t) { return time() < strtotime((string) $t); } public function gt($t) { return time() > strtotime((string) $t); } public function __toString() { return gmdate('Y-m-d H:i:s'); } }; }
     final class Rules {
         private static function get(array $d, string $p) { $v = $d; foreach (explode('.', $p) as $x) { if (!is_array($v) || !array_key_exists($x, $v)) return [false, null]; $v = $v[$x]; } return [true, $v]; }
         public static function validate(array $data, array $rules, bool $throw) {
@@ -100,6 +101,7 @@ namespace {
                 if ($empty) continue;
                 foreach ($rs as $r) {
                     [$n, $arg] = array_pad(explode(':', $r, 2), 2, null);
+                    if (is_array($v) && in_array($n, ['in', 'regex', 'date_format', 'uuid', 'email', 'integer', 'numeric', 'boolean', 'before_or_equal', 'after_or_equal', 'size'], true)) { $errs[$field][] = $n; continue; }
                     $bad = match ($n) {
                         'string' => !is_string($v), 'integer' => filter_var($v, FILTER_VALIDATE_INT) === false, 'numeric' => !is_numeric($v), 'array' => !is_array($v), 'boolean' => !in_array($v, [true, false, 0, 1, '0', '1', 'true', 'false'], true),
                         'uuid' => !is_string($v) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v), 'email' => !filter_var($v, FILTER_VALIDATE_EMAIL), 'accepted' => !in_array($v, [true, 1, '1', 'on', 'yes', 'true'], true),

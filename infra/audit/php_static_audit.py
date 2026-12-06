@@ -107,6 +107,44 @@ for f, s_ in files.items():
         nd += 1
         if not any(a in f for a in ALLOWED_PRIMS): issue('CRYPTO', f'{rel(f)}:{code.count(chr(10), 0, m.start()) + 1}', f'{m.group(1)}() utilisée hors des modules prévus pour la cryptographie (S-20)')
 print(f'[d] appels cryptographiques ou de hasard contrôlés : {nd}')
+# ---- (e) constructions dangereuses (SAST) ----
+DANGER = r'\b(eval|exec|shell_exec|system|passthru|proc_open|popen|unserialize|extract|assert|fsockopen|curl_init|create_function)\s*\(|\$\$\w'
+ne = 0
+for f, s_ in files.items():
+    if 'tests/' in f: continue
+    code = strip(s_)
+    for m in re.finditer(DANGER, code):
+        ne += 1; issue('DANGER', f'{rel(f)}:{code.count(chr(10), 0, m.start()) + 1}', f'construction dangereuse « {m.group(0).strip()} »')
+    for m in re.finditer(r'(?<![\w>:$])env\s*\(', code):
+        if '/Console/' not in f or True: ne += 1; issue('ENV', f'{rel(f)}:{code.count(chr(10), 0, m.start()) + 1}', 'env() hors config/ : renvoie null quand la configuration est mise en cache (production) — utiliser config()')
+    for m in re.finditer(r"include(_once)?\s*\(?\s*\$|require(_once)?\s*\(?\s*\$", code): ne += 1; issue('DANGER', f'{rel(f)}:{code.count(chr(10), 0, m.start()) + 1}', 'inclusion de fichier dynamique')
+    # SQL dynamique : toute requête dont le texte contient une variable PHP doit être justifiée (// sql-dynamique-ok: raison) sur la ligne ou la précédente
+    for m in re.finditer(r'DB::(?:select|selectOne|insert|update|statement|unprepared)\(\s*', s_):
+        i, depth, q, j = m.end(), 0, None, m.end()
+        while j < len(s_):
+            c = s_[j]
+            if q:
+                if c == '\\': j += 1
+                elif c == q: q = None
+            elif c in "'\"": q = c
+            elif c in '([': depth += 1
+            elif c in ')]':
+                if depth == 0: break
+                depth -= 1
+            elif c == ',' and depth == 0: break
+            j += 1
+        arg = s_[i:j]; flat = re.sub(r"'(?:\\.|[^'\\])*'", '', arg)
+        if '$' in flat or re.search(r'"[^"]*\$[^"]*"', arg):
+            ne += 1; ln = s_.count('\n', 0, m.start()); lines = s_.split('\n')
+            if 'sql-dynamique-ok:' not in ' '.join(lines[max(0, ln - 3):ln + 1]): issue('SQL', f'{rel(f)}:{ln + 1}', 'SQL construit dynamiquement sans justification (« // sql-dynamique-ok: raison » : le texte SQL ne doit jamais contenir de donnée utilisateur)')
+for f, s_ in files.items():
+    for m in re.finditer(r"cookie\(\s*'civitas_portal'\s*,[^;]*;", s_):
+        ne += 1
+        if not re.search(r",\s*true\s*,\s*true\s*,\s*false\s*,\s*'(Lax|Strict)'", m.group(0)): issue('COOKIE', rel(f), 'cookie de session sans Secure + HttpOnly + SameSite')
+for v in glob.glob(BACK + '/resources/views/**/*.blade.php', recursive=True):
+    t = open(v).read()
+    for m in re.finditer(r'\{!!|<script(?![^>]*\bsrc=)[^>]*>\s*\S', t): ne += 1; issue('XSS', os.path.relpath(v, BACK), 'sortie non échappée ({!! !!}) ou script en ligne')
+print(f'[e] constructions dangereuses, SQL dynamique, cookies, échappement contrôlés : {ne}')
 print('\n=== RÉSULTAT : %d problème(s) ===' % len(issues))
 for k, w, m in issues: print(f'  [{k}] {w} — {m}')
 sys.exit(1 if issues else 0)

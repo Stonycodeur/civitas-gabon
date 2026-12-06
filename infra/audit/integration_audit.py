@@ -128,6 +128,15 @@ for line in routes.split('\n'):
     if "auth:civitas" in line and 'Route::middleware' in line and 'throttle' not in line: issue('LIMITATION', 'routes', 'groupe authentifié sans limitation de débit')
     if "Route::prefix('api/v1')" in line and 'api.headers' not in line: issue('EN-TETES', 'routes', 'API sans en-têtes de sécurité')
 print(f'[6] références d\'intergiciels et de limiteurs vérifiées : {nref} (définis : {len(defined_alias)} alias, {len(defined_lim)} limiteurs)')
+# [7] tout paramètre de route doit être contraint (UUID, liste, motif) : un identifiant absurde ne doit jamais atteindre la base (erreur 500)
+np_ = 0
+for line in routes.split('\n'):
+    m = re.search(r"Route::(?:get|post|put|patch|delete)\('([^']+)'", line)
+    if not m: continue
+    for prm in re.findall(r'\{(\w+)\??\}', m.group(1)):
+        np_ += 1
+        if not re.search(r"where(?:Uuid|In)?\(\s*'" + prm + r"'", line): issue('PARAMETRE', 'routes', f'paramètre {{{prm}}} sans contrainte dans « {m.group(1)} »')
+print(f'[7] paramètres de route contraints : {np_}')
 print('\n=== RÉSULTAT : %d problème(s) ===' % len(issues), dict(collections.Counter(k for k, *_ in issues)))
 for k, w, m in issues: print(f'  [{k}] {w} — {m}')
 sys.exit(1 if issues else 0)

@@ -32,6 +32,7 @@ class AuditLogger
                 try {
                     DB::connection('audit')->transaction(function ($c) use ($e) {
                         $c->statement("select set_config('app.est_path', ?, true)", [$e['path']]);
+                        $c->statement("select set_config('app.ctx_sig', ?, true)", [\App\Modules\Core\ContextSeal::sign((string) config('civitas.ctx_secret'), (string) $e['path'], null, false)]);
                         $c->insert('insert into audit.logs(user_id, action, resource, resource_id, motive, ip, device, correlation_id, details) values (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb)',
                             [$e['user'], $e['action'], $e['resource'], $e['resource_id'], $e['motive'], $e['ip'], $e['device'], $e['cid'], $e['details']]);
                     });

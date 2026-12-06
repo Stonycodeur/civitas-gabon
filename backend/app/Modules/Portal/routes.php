@@ -16,8 +16,8 @@ Route::prefix('portail')->middleware(['web', PortalHeaders::class])->group(funct
     Route::post('connexion/code', [P::class, 'checkCode'])->middleware('throttle:10,1');
     Route::get('inscription', [P::class, 'registerForm']);
     Route::post('inscription', [P::class, 'register'])->middleware('throttle:10,1');
-    Route::get('declarer/{step?}', [P::class, 'step']);
-    Route::post('declarer/{step}', [P::class, 'saveStep']);
+    Route::get('declarer/{step?}', [P::class, 'step'])->where('step', '[a-z_]{1,30}');
+    Route::post('declarer/{step}', [P::class, 'saveStep'])->where('step', '[a-z_]{1,30}');
     Route::post('soumettre', [P::class, 'submit'])->middleware('throttle:5,1');
     Route::get('termine', [P::class, 'done']);
     Route::match(['get', 'post'], 'fin', [P::class, 'logout']);

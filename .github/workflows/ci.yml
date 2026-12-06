@@ -44,6 +44,8 @@ jobs:
       - run: PGHOST=localhost PGPASSWORD=ci_only_password python3 infra/audit/integration_audit.py
       # Banc d'essai de bout en bout : exécute le vrai code des contrôleurs (mini-simulation de Laravel) contre la base migrée, avec le compte applicatif réel.
       - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/e2e/harness.php
+      # Test d'intrusion interne : établissement et citoyen hostiles contre des données victimes réelles
+      - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/pentest/attacks.php
       # R9 : sauvegarde, restauration dans une base neuve, comparaison d'intégrité et d'isolation
       - run: PGHOST=localhost SUPER_PW=ci_only_password bash infra/tests/recovery_test.sh
   # Chiffrement par enveloppe : test autonome (sans Laravel ni base).
@@ -59,6 +61,7 @@ jobs:
       - run: php backend/tests/Standalone/intake_test.php
       - run: php backend/tests/Standalone/finance_test.php
       - run: php backend/tests/Standalone/hardening_test.php
+      - run: php backend/tests/Standalone/context_seal_test.php
   # ⚠ Job NON VÉRIFIÉ à la date de l'Étape 1 (Composer indisponible dans l'environnement de génération) : peut nécessiter des corrections.
   backend:
     runs-on: ubuntu-latest

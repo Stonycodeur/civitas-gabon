@@ -17,6 +17,7 @@ putenv('E2E_STORAGE='.sys_get_temp_dir().'/civitas-e2e-'.bin2hex(random_bytes(3)
 $host = getenv('PGHOST') ?: 'localhost';
 $su = new PDO("pgsql:host=$host;dbname=civitas_test", 'postgres', getenv('PGPASSWORD') ?: 'devtest_only_pw', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ]);
 $su->exec("ALTER ROLE civitas_app PASSWORD 'e2e-app-pw'");
+$su->prepare("select app.set_ctx_secret(decode(?, 'hex'))")->execute([getenv('CTX_SECRET')]);   // secret de scellement du contexte (installé par le superutilisateur)
 DB::connect(['host' => $host, 'db' => 'civitas_test', 'user' => 'civitas_app', 'pw' => 'e2e-app-pw']);
 $q = fn (string $s, array $b = []) => (function () use ($su, $s, $b) { $st = $su->prepare($s); $st->execute($b); return $st->fetchAll(); })();
 $one = fn (string $s, array $b = []) => ($q($s, $b)[0] ?? null);
@@ -50,6 +51,7 @@ function R(?array $u, array $in = [], array $o = []): Request { $r = new Request
 function as_user(array $u, callable $f, bool $nom = false) {
     DB::beginTransaction(); DB::select("select set_config('app.est_path', ?, true)", [$u['path']]); DB::select("select set_config('app.user_id', ?, true)", [$u['id']]);
     if ($nom) DB::select("select set_config('app.nominative_scope', 'descendants', true)");
+    DB::select("select set_config('app.ctx_sig', ?, true)", [\App\Modules\Core\ContextSeal::sign((string) config('civitas.ctx_secret'), $u['path'], $u['id'], (bool) $nom)]);
     try { $res = $f(); } catch (\Throwable $e) { DB::rollBack(); throw $e; }
     st($res) >= 400 ? DB::rollBack() : DB::commit();
     if (method_exists('\App\Modules\Audit\AuditLogger', 'flush')) \App\Modules\Audit\AuditLogger::flush();
@@ -244,4 +246,4 @@ t('R6 : l\'appareil révoqué ne modifie plus rien : opérations mises en QUARAN
 t('R6 : la quarantaine est conservée pour revue', fn () => $one("select count(*) n from sync.operations where device_id=? and status='QUARANTINED'", [$B['id']])->n >= 1);
 t('audit : révocation et signatures invalides journalisées', function () use ($one) { \App\Modules\Audit\AuditLogger::flush(); return $one("select count(*) n from audit.logs where action in ('device.revoked','sync.bad_signature')")->n >= 2; });
 
-echo "\nRésultat : $OK réussis, $KO échoués\n"; exit($KO ? 1 : 0);
+echo "\nRésultat : $OK réussis, $KO échoués\n"; if (!defined('E2E_CHAINED')) exit($KO ? 1 : 0);

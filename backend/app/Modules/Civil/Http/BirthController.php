@@ -39,6 +39,7 @@ class BirthController extends Controller
         $q = 'select '.self::META.' from civil.birth_declarations where true'; $b = [];
         if ($r->filled('status')) { $q .= ' and status = ?'; $b[] = $r->query('status'); }
         if ($r->has('late')) { $q .= ' and late = ?'; $b[] = $r->boolean('late'); }
+        // sql-dynamique-ok: fragments figés ; per_page validé (1 à 100) puis converti en entier
         return ['data' => DB::select($q.' order by created_at desc limit '.(int) $r->query('per_page', 50), $b)];
     }
 
@@ -88,6 +89,7 @@ class BirthController extends Controller
         return $this->guard(function () use ($r, $id, $to, $action, $d, $cur) {
             $sql = 'update civil.birth_declarations set status = ?'.(! empty($d['reason']) ? ", status_reason_enc = decode(?, 'base64')" : '').' where id = ? returning id, reference, status, version';
             $b = [$to]; if (! empty($d['reason'])) $b[] = $this->sealText($cur->establishment_id, $d['reason']); $b[] = $id;
+            // sql-dynamique-ok: fragment figé conditionnel ; la raison est liée (?), jamais concaténée
             $row = DB::selectOne($sql, $b);
             if (! $row) return $this->notFound();
             AuditLogger::log($r, 'civil.birth_'.$action, 'birth_declaration', $id, null, ['to' => $to]);

@@ -47,3 +47,9 @@ OCR en suggestions. `mun.complaints` / `mun.mail` : workflows et historiques. At
 `fin.*` : caisse, paiements (initiation par l'agent, confirmation par retour signé du prestataire), reçus numérotés vérifiables publiquement, journal en partie double à écritures équilibrées et immuables, périodes clôturables, reversement.
 `stats.*` : agrégats avec seuil minimal et supervision de la descendance. `mun.reports` : signalements citoyens (brouillon → preuves → envoi), preuves analysées avant consultation, localisation GPS, abus routés vers le parent ;
 `mun.threads` (messagerie), `mun.emails` (courriel avec consentement), `mun.warnings` (avertissements et mises en demeure à validation). Le citoyen n'accède à ces données que par des fonctions identifiées par sa session ; la mairie par les droits et le périmètre.
+
+## Contexte scellé et politiques de périmètre (migration 012)
+L'application signe son contexte (`chemin|utilisateur|portée`, HMAC-SHA256) avec un secret que seule la base peut lire. Les accesseurs `app.est_path()`, `app.user_id()` et `app.nominative()` renvoient « rien » sans signature valide : toute la RLS échoue fermé. Les 48 politiques utilisent `app.in_scope_rls` (exploitable par le planificateur) et chaque table concernée a un index GiST sur `establishment_path` ; le code PL/pgSQL utilise `app.in_scope` (jamais NULL). Pour une nouvelle table : écrire la politique avec `app.in_scope(...)` puis appeler `SELECT app.fast_scope_policies(ARRAY['schema'])`. Le PHP signe avec `ContextSeal::sign` (intergiciel `SetDatabaseContext`, écriture différée de l'audit, commande d'analyse des preuves).
+
+## Outils de vérification
+`infra/audit/` : audits statiques (PHP ↔ base, classes et vues, portail), banc d'essai qui exécute les vrais contrôleurs avec une mini-simulation de Laravel (`e2e/shim.php`, qui n'est pas Laravel), et test d'intrusion interne (`pentest/attacks.php`). `infra/tests/` : suite de la base et restauration.

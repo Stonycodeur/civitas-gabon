@@ -11,7 +11,7 @@ function check(string $n, bool $c): void { global $ok, $ko; $c ? $ok++ : $ko++; 
 function throws(callable $f): bool { try { $f(); return false; } catch (\Throwable) { return true; } }
 
 $out = shell_exec('php '.escapeshellarg(__DIR__.'/../../../infra/scripts/gen-dev-secrets.php')); preg_match_all('/^([A-Z_]+)=(.+)$/m', (string) $out, $m); $v = array_combine($m[1], $m[2]);
-check('générateur : 10 secrets produits', count($v) === 10);
+check('générateur : 11 secrets produits', count($v) === 11);
 check('générateur : clés de 32 octets', strlen(base64_decode($v['KMS_SIM_KEY'])) === 32 && strlen(base64_decode($v['BLIND_INDEX_KEY'])) === 32 && strlen(base64_decode($v['OTP_HMAC_KEY'])) === 32);
 check('générateur : deux exécutions, deux jeux différents', $out !== shell_exec('php '.escapeshellarg(__DIR__.'/../../../infra/scripts/gen-dev-secrets.php')));
 $kms = new SimulatedKms($v['KMS_SIM_KEY'], false); $in = new IntakeCrypto($kms, $v['PORTAL_INTAKE_DEK_WRAPPED']);

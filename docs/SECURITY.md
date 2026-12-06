@@ -1,111 +1,49 @@
-# Sécurité (cahier chap. 10, annexe C S-01 à S-30)
-Principes : aucune confiance implicite, deux verrous indépendants, moindre privilège.
-Légende : **T** fait et testé (exécuté) · **É** écrit, non exécuté · **S** simulé · **—** non fait.
+# Sécurité — modèle, preuves et limites
 
-## État à l'Étape 1
-| Réf. | Exigence (résumé) | Statut | Preuve / remarque |
-|---|---|---|---|
-| S-01 | 2FA obligatoire ; clé matérielle pour rôles sensibles | É (TOTP) / — (WebAuthn) | AuthController, tests Pest écrits ; WebAuthn non fait |
-| S-02 | Permission vérifiée côté serveur | É | RequirePermission ; calcul des permissions effectives testé en base (T6) |
-| S-03 | RLS activée, forcée, échec fermé | **T** | `infra/tests/db/run.sh` T1–T4 : 10 tables, test de mutation (RLS affaiblie => 9 échecs) |
-| S-04 | Compte applicatif non propriétaire, sans contournement | **T** | T4 : ni superuser ni BYPASSRLS, 0 table possédée, DISABLE/NO FORCE/row_security=off refusés |
-| S-05 | Chiffrement champs/fichiers/sauvegardes | — | TOTP via Crypt (provisoire, D-017) |
-| S-06 | Clés KMS/HSM | — | |
-| S-07 | Clés de signature non exportables | — | Étape 3 |
-| S-08 | Identité cryptographique des appareils, approbation, révocation | partiel | Approbation et révocation **T** ; paire de clés/attestation non faits |
-| S-09 | Quarantaine d'appareil révoqué | partiel | Jetons révoqués **T** ; quarantaine des opérations : Étape 4 |
-| S-10 | Anti-rejeu | partiel | Réutilisation de jeton de renouvellement **T** ; opérations de synchro : Étape 4 |
-| S-11 | Pas de « dernière modification gagnante » | — | Étape 4 |
-| S-12 | Acte inscrit immuable | — | Étape 2 |
-| S-13 | Séparation des tâches ; habilitation nominative pour tous, super-admin compris | **T** (permissions) | T6 ; la séparation créer ≠ valider ≠ signer s'applique aux dossiers (Étape 2) |
-| S-14 | Audit ajout seul, chaîné, copie externe, ≥ 10 ans | partiel | Chaîne, concurrence, altération/suppression détectées **T** ; copie SIEM/WORM, ancrage : — (D-020) |
-| S-15 | Motif de consultation nominative | É | Intergiciel ; liste fermée de motifs |
-| S-16 | Accès d'urgence (break-glass) | — | |
-| S-17 | ClamAV, liens signés | — | Étape 3 |
-| S-18 | Limitation de débit, anti-énumération | É | `throttle` sur routes d'authentification ; réponse identique inconnu/mauvais mot de passe (test Pest écrit) |
-| S-19 | OWASP ASVS 2/3 | — | Évaluation à l'Étape 9 |
-| S-20 | Pas de crypto/authentification maison | respecté, à revoir | Jetons = `random_bytes` + SHA-256 ; fonctions SQL de session : relecture sécurité demandée (D-010) |
-| S-21 | Dépendances épinglées, SBOM | — | `composer.lock` à générer (bootstrap) |
-| S-22 | Revue de code ; tests d'isolation en CI | partiel | Job CI `database` écrit ; passage local **T** |
-| S-23 | Test d'intrusion externe | — | Avant pilote |
-| S-24 | Aucune donnée réelle hors prod / démo en prod | **T**/É | Aucune donnée de démonstration livrée ; garde DEMO_MODE écrite |
-| S-25–S-27 | WAF, VPN, supervision, sauvegardes immuables | — | Infrastructure |
-| S-28 | AIPD / APDPVP | — | Décision humaine |
-| S-29 | Pas de contenu sensible en SMS | — | Étape 5 |
-| S-30 | Pas de donnée personnelle superflue dans les journaux | partiel | Audit sans mot de passe/jeton/code ; à vérifier sur journaux applicatifs |
+Ce document décrit **comment** la sécurité est construite et **comment elle est prouvée**. L'état de chaque exigence du cahier des charges (S-01 à S-30, chapitre 17, R1 à R15, BF-01 à BF-32) est tenu à un seul endroit, généré à partir de mesures : `docs/RAPPORT_CONFORMITE.md`. Aucun tableau de statut n'est dupliqué ici, pour qu'aucun ne puisse se périmer.
 
-## Mises à jour — Étape 2
-| Réf. | Statut | Preuve / remarque |
+## 1. Principe : plusieurs verrous indépendants
+
+Une requête doit franchir, dans cet ordre, des contrôles qui ne se fient pas les uns aux autres.
+
+| Couche | Rôle | Si elle cède |
 |---|---|---|
-| S-05 | partiel | Chiffrement AES-256-GCM par enveloppe + index aveugle : **T** (18 tests autonomes). Branchement en base via contrôleur : É. KMS **simulé** (D-030). Disques/sauvegardes/SQLCipher : — |
-| S-11/S-12 | S-12 **T** | Actes en ajout seul (déclencheurs + privilèges, même superutilisateur) ; rectification = nouvelle version, numéro conservé, version 1 intacte (T12b, T15, mutation détectée) |
-| S-13 | **T** | Créer ≠ instruire ≠ approuver ≠ inscrire ; habilitation légale valide exigée ; super-admin sans permission d'état civil (T6, T12) |
-| S-15 | **T** (base) | `read_birth_content` : motif d'une liste fermée, droit vérifié, journalisation ; SELECT direct du contenu refusé (T14, mutation détectée) |
-| S-02 | **T** (base) | Droits appliqués par les déclencheurs, indépendamment du code appelant |
-| S-24 | T | Aucune donnée de démonstration livrée |
+| Application (routes, contrôleurs) | Authentification, permission, validation, limitation de débit | La base refuse encore |
+| Contexte **scellé** | L'application signe « établissement, utilisateur, portée » (HMAC-SHA256) ; la base vérifie à chaque lecture | Signature absente ou fausse : aucun établissement ni utilisateur reconnu (échec fermé) |
+| Sécurité par ligne (RLS, forcée) | Chaque ligne n'est visible que dans son périmètre | Même un SQL arbitraire du compte applicatif ne voit que son périmètre |
+| Privilèges | Le compte applicatif n'est ni propriétaire, ni superutilisateur, ne contourne pas la RLS, ne lit pas le secret de scellement | Les 36 opérations de post-exploitation testées sont refusées |
+| Déclencheurs | Actes inscrits immuables, audit en ajout seul, séparation des tâches, garde contre l'auto-attribution de droits | Refus par la base |
+| Audit chaîné | Chaque opération sensible est journalisée et chaînée par empreintes | Toute altération ou suppression est détectée (position exacte) |
 
-## Mises à jour — Étape 3
-| Réf. | Statut | Preuve / remarque |
-|---|---|---|
-| S-07 | partiel | Signature réservée à un officier avec habilitation légale valide et séparation des tâches : **T**. Signature elle-même **simulée** (D-032) ; clés non exportables en HSM : — |
-| S-13 | **T** | Signataire ≠ auteur ≠ approbateur ≠ délivreur ; demande : auteur ≠ instructeur ≠ délivreur (T17–T18, mutations M5–M6 détectées) |
-| S-18 | partiel | Code de vérification de 80 bits, réponse identique si inconnu (**T**) ; `throttle` sur la route publique (É) |
-| S-17 | — | ClamAV, liens signés : non faits (nécessitent les services) |
-| S-12 | **T** | Documents délivrés et signatures en ajout seul (mutation M9 détectée) |
+## 2. Contexte scellé (D-071, D-072)
 
-## Mises à jour — Étape 4
-| Réf. | Statut | Preuve / remarque |
-|---|---|---|
-| S-08 | partiel | Approbation par un administrateur distinct, auto-approbation impossible, propriétaire/clé immuables, révocation par procédure dédiée : **T**. Signature Ed25519 des opérations : **T** (22 tests autonomes + vecteurs partagés). Attestation (Play Integrity/App Attest) : — |
-| S-09 | partiel | Opérations d'un appareil révoqué isolées (QUARANTINED, non appliquées) : **T** ; voie HTTP non implémentée (D-038) |
-| S-10 | **T** | Idempotence, anti-rejeu par valeur unique, horodatage borné (mutations M10, M15 détectées) |
-| S-11 | **T** | Aucune « dernière modification gagnante » : conflit détecté, file d'arbitrage (mutation M11 détectée) |
-| RG3 | **T** | Hors connexion : seulement CREATE_DRAFT / UPDATE_DRAFT / SUBMIT ; le serveur revalide droits, périmètre, état (mutation M12 détectée) |
-| S-05 | partiel | SQLCipher + clé Keystore : écrit, **non compilé** |
-| S-14 | T | Journal des opérations en ajout seul |
+L'isolation repose sur des variables de session. Sans protection, un attaquant disposant d'un SQL exécuté avec le compte applicatif (injection, application compromise) pouvait les écrire lui-même et se faire passer pour n'importe qui. **Attaque démontrée avant le correctif : 0 → 232 dossiers visibles et droits du super-administrateur reconnus.**
 
-## Mises à jour — Étape 5
-| Réf. | Statut | Preuve / remarque |
-|---|---|---|
-| S-29 | **T** (base) | SMS construits par gabarits fermés (numéro de dossier et statut seulement), texte libre impossible ; exception : SMS du code OTP (D-047) (mutation M21 détectée) |
-| S-18 | partiel | OTP : limites par numéro et globale, expiration, verrouillage après 5 erreurs : **T** (mutations M16, M18). Signature des requêtes USSD, `throttle` HTTP : É |
-| Niveaux 0 à 3 | **T** (base) | Règles par action, vérification d'identité par un agent habilité, jamais par SMS seul (mutations M17, M22) ; interface citoyenne de niveau 2/3 : non faite |
-| RG10 | **T** | Un dépôt USSD/SMS/Web ne crée aucun acte ; conversion en brouillon par un agent |
-| Consentement relais | **T** | Obligatoire en saisie directe et en synchronisation (mutation M20) |
-| S-30 | partiel | Le simulateur SMS journalise un numéro masqué (dev uniquement, refusé en production) |
-| WCAG 2.2 AA, 2G/3G | — | Aucun audit : coquille statique de 4,6 Ko (mesure de taille seulement) ; contrastes, lecteurs d'écran, parcours : à tester |
+- Le secret (≥ 32 octets) est dans `app.ctx_secret`, propriété du rôle de confiance ; le compte applicatif ne peut ni le lire, ni le modifier, ni appeler la fonction qui l'installe.
+- `app.ctx_ok()` recalcule le HMAC ; `app.est_path()`, `app.user_id()` et `app.nominative()` ne renvoient rien sans signature valide.
+- Deux formes de contrôle de périmètre, volontairement distinctes : `app.in_scope` (jamais `NULL`, pour le code : un `NULL` ferait *ne pas déclencher* un `IF NOT … THEN RAISE`, donc un échec ouvert) et `app.in_scope_rls` (pour les politiques uniquement, utilisable par le planificateur). Sans cette distinction les lectures étaient 75 fois plus lentes ; mesuré après correction : aussi rapides qu'avant, avec index.
+- **Limite connue** : un attaquant qui exécute du SQL *à l'intérieur* d'une requête légitime dispose de la signature de cet utilisateur et garde donc ses droits, et seulement les siens. Le secret doit être protégé comme une clé (gestionnaire de secrets) et sa rotation coordonnée avec le déploiement de l'application.
 
-## Mises à jour — Étape 6
-| Réf. | Statut | Preuve / remarque |
-|---|---|---|
-| S-13 | **T** (renforcé) | **Attribution des droits sous contrôle de la base** : plus d'auto-attribution, permission dédiée, attributeur imposé, rôles d'administration réservés au super-administrateur (T35 ; mutations M23-M25 détectées). Faille de l'Étape 1 corrigée (D-052) |
-| S-12 | **T** | Actes de mariage/décès/reconnaissance en ajout seul, rectification = nouvelle version, mentions marginales sans toucher à l'acte (M28) |
-| S-15 | **T** (base) | Recherche de citoyen, lecture de dossier, d'événement et d'archive : motif d'une liste fermée, journalisé |
-| S-17 | partiel | Statut antivirus imposé avant tout téléchargement (M29) ; service ClamAV, liens signés : — |
-| RG9 | **T** | L'OCR suggère seulement ; l'index n'est créé que par décision humaine ; aucun acte modifié (M30) |
-| G2 | **T** | Règles juridiques absentes = aucun contrôle inventé ; appliquées dès qu'elles sont renseignées (M33) — **à renseigner par le juridique (D-054)** |
+## 3. Test d'intrusion interne
 
-## Mises à jour — Étapes 7 et 8
-| Réf. | Statut | Preuve / remarque |
-|---|---|---|
-| RG8, RG16, J13 | **T** | Aucun paiement d'une prestation gratuite ; aucune colonne PIN/carte ; montant imposé par le tarif (mutation M35 détectée) |
-| S-10 | **T** | Retour du prestataire : signature + fenêtre de 5 min (10 tests autonomes), montant/devise revérifiés, rejeu sans effet (M36, M37) |
-| Comptabilité | **T** | Écritures équilibrées exigées à la validation, immuables, contrepassation sans modification, aucune écriture dans une période clôturée (M38) |
-| S-15 | **T** | Statistiques avec seuil minimal (M39) ; consultation de signalement, de preuve et de conversation : motif + journal |
-| S-13 | **T** | Mise en demeure validée par une autre personne (M44) ; **cohérence contexte/utilisateur imposée par la base** (M46, D-064) |
-| Signalements | **T** (base) | Preuve obligatoire (M41) ; abus routés au niveau parent et invisibles de l'établissement visé (M42, M43) ; levée d'anonymat encadrée (M47) |
-| S-29 | **T** | SMS des signalements, messages et avertissements : gabarits fermés |
-| S-17 | partiel | Fichiers de preuve : type réel et contenu actif vérifiés (autonome) ; ClamAV, chiffrement du stockage, suppression des métadonnées EXIF : — |
-| S-30 | partiel | Le simulateur de courriel journalise une adresse masquée et jamais le contenu (testé) |
+Suite `infra/audit/pentest/attacks.php` (plus T49-T50 côté base) : un établissement hostile et un second citoyen attaquent un établissement victime, avec des données réelles. Catégories : accès à des ressources d'un autre établissement ; élévation de privilèges et falsification de paramètres ; injections et entrées hostiles ; session et authentification du portail ; abus de logique métier ; fichiers piégés ; authentification des agents ; traçabilité. Les résultats chiffrés sont dans le rapport de conformité.
 
-## Vérification d'ensemble
-| Réf. | Statut | Preuve / remarque |
-|---|---|---|
-| S-14 | **T** | Écriture d'audit différée (D-065) : plus de blocage sur la chaîne ; une requête refusée est quand même journalisée ; banc d'essai E3 |
-| S-02, S-13 | **T** | Banc d'essai : agent sans habilitation refusé à l'inscription, auteur refusé à l'instruction/validation, signature par un tiers, appareil non approuvé par son propriétaire |
-| S-10 | **T** | Retour de paiement : signature absente/fausse = 401, montant différent rejeté, rejeu = DUPLICATE, vérifié par l'exécution du contrôleur |
-| S-11 | **T** | Synchronisation : version périmée = CONFLICT, jamais d'écrasement ; actions de validation hors connexion rejetées |
-| S-29 | **T** | USSD : signature opérateur, rejeu de session, limitation par numéro, suivi sans donnée nominative |
+La suite elle-même a été validée : en affaiblissant volontairement une défense (validation de fichier, message d'erreur de connexion, limite d'essais du code SMS, contrôle de preuve infectée), la suite échoue. Quand un contrôle est redondant (deux vérifications indépendantes du type de fichier), il faut désactiver les deux pour la faire échouer : c'est de la défense en profondeur, pas un trou.
 
-## Limites connues
-Le goulot de sérialisation de l'audit (D-015), l'absence d'anti-rejeu TOTP (D-022), et la dépendance à un rôle BYPASSRLS limité (D-011) sont à examiner par la revue de sécurité indépendante.
+**Ce que ce test n'est pas** : un test d'intrusion externe certifié. Il est réalisé par les développeurs, qui connaissent le code, sans Laravel réel, sans infrastructure, sans réseau. Un test d'intrusion externe et une revue indépendante du cloisonnement et de la cryptographie restent **obligatoires avant le pilote**.
+
+## 4. Contrôles automatiques permanents
+
+| Outil | Vérifie |
+|---|---|
+| `infra/audit/integration_audit.py` | Fonctions SQL appelées (existence, arguments, droit d'exécution), colonnes lues/écrites et privilèges, routes → méthodes, paramètres de route contraints, intergiciels et limiteurs définis, vues, configuration |
+| `infra/audit/php_static_audit.py` | Classes non importées, méthodes inexistantes, vues, aucune cryptographie maison (S-20), constructions dangereuses, `env()` hors configuration, SQL dynamique justifié par commentaire, cookies, sortie non échappée |
+| `infra/audit/portal_audit.py` | Poids, compatibilité CSP, accessibilité, contrastes WCAG calculés (thèmes clair et sombre) |
+| `infra/audit/e2e/harness.php` | Les vrais contrôleurs exécutés contre la vraie base (mini-simulation de Laravel) |
+| `infra/tests/recovery_test.sh` | Sauvegarde, restauration, intégrité de la chaîne, RLS et isolation dans la base restaurée |
+
+Chacun a été validé en y injectant des défauts connus.
+
+## 5. Ce qui n'est PAS fait
+
+Voir `docs/RAPPORT_CONFORMITE.md`, §4 et §9. En particulier : accès d'urgence, ASVS, WebAuthn, KMS/HSM réels, signature qualifiée, ClamAV réel, liens signés, suppression des métadonnées EXIF des photos, copie externe et ancrage du journal d'audit, supervision 24 h/24, infrastructure (WAF, VPN, segmentation), analyse des dépendances et SBOM (aucun `composer.lock`), test d'intrusion externe.

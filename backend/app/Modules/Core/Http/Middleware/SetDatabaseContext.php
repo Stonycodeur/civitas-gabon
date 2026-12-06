@@ -2,6 +2,7 @@
 namespace App\Modules\Core\Http\Middleware;
 
 use App\Modules\Audit\AuditLogger;
+use App\Modules\Core\ContextSeal;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,8 @@ class SetDatabaseContext
         try {
             DB::select("select set_config('app.est_path', ?, true)", [$user->establishment_path]);
             DB::select("select set_config('app.user_id', ?, true)", [$user->id]);   // utilisé par les déclencheurs (droits, séparation des tâches)
+            $seal = fn (bool $nominative) => DB::select("select set_config('app.ctx_sig', ?, true)", [ContextSeal::sign((string) config('civitas.ctx_secret'), (string) $user->establishment_path, (string) $user->id, $nominative)]);
+            $seal(false);   // contexte scellé : sans cette signature, la base ne reconnaît ni l'établissement ni l'utilisateur
 
             // Accès nominatif transversal : permission explicite + motif d'une liste fermée + journalisation.
             if ($motive = $request->header('X-Access-Motive')) {
@@ -38,6 +41,7 @@ class SetDatabaseContext
                     return response()->json(['code' => 'ACCES_REFUSE', 'message' => 'Vous n\'avez pas le droit d\'effectuer cette action.'], 403);
                 }
                 DB::select("select set_config('app.nominative_scope', 'descendants', true)");
+                $seal(true);   // la portée nominative fait partie du sceau : on resigne
                 AuditLogger::log($request, 'access.nominative_cross', $request->path(), null, $motive);
             }
 
