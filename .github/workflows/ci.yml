@@ -6,6 +6,8 @@ permissions: { contents: read }
 jobs:
   secrets-scan:
     runs-on: ubuntu-latest
+    # gitleaks liste les commits d'une demande de fusion via l'API : sans pull-requests: read, l'étape échoue sur les demandes de fusion (hypothèse à confirmer à la prochaine exécution)
+    permissions: { contents: read, pull-requests: read }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -46,6 +48,13 @@ jobs:
       - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/e2e/harness.php
       # Test d'intrusion interne : établissement et citoyen hostiles contre des données victimes réelles
       - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/pentest/attacks.php
+      # pg_dump refuse de sauvegarder un serveur plus récent que lui : la machine embarque le client 16, le serveur est en 17
+      - name: Client PostgreSQL 17 (même version que le serveur)
+        run: |
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
       # R9 : sauvegarde, restauration dans une base neuve, comparaison d'intégrité et d'isolation
       - run: PGHOST=localhost SUPER_PW=ci_only_password bash infra/tests/recovery_test.sh
   # Chiffrement par enveloppe : test autonome (sans Laravel ni base).
@@ -96,11 +105,15 @@ jobs:
       - run: |
           echo "KMS_SIM_KEY=$(openssl rand -base64 32)" >> $GITHUB_ENV
           echo "BLIND_INDEX_KEY=$(openssl rand -base64 32)" >> $GITHUB_ENV
+          echo "CTX_SECRET=$(openssl rand -hex 32)" >> $GITHUB_ENV
       - run: sh infra/scripts/bootstrap-backend.sh
       - run: sh infra/scripts/db-init.sh
         env: { DB_DATABASE: civitas, DB_MIGRATION_PASSWORD: ci_migrator_password, DB_PASSWORD: ci_app_password }
       - run: php artisan key:generate && php artisan migrate --database=migrator --force
         working-directory: backend
+      # contexte scellé : sans ce secret dans la base, aucun accès n'est accordé (échec fermé)
+      - run: sh infra/scripts/install-ctx-secret.sh
+        env: { DB_DATABASE: civitas }
       - run: vendor/bin/pint --test
         working-directory: backend
       - run: vendor/bin/phpstan analyse --memory-limit=1G

@@ -1,0 +1,10 @@
+# Configuration gitleaks de CIVITAS-GABON : règles par défaut + UNE exception étroite.
+title = "CIVITAS-GABON"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Mots de passe volontairement FAUX envoyés par le test d'intrusion interne (infra/audit/pentest/attacks.php) pour vérifier qu'un compte inexistant et un mot de passe incorrect donnent la même réponse. Valeurs fictives."
+regexes = ['''^Faux[A-Za-z0-9._-]*$''']
+paths = []
