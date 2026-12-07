@@ -6,6 +6,8 @@ permissions: { contents: read }
 jobs:
   secrets-scan:
     runs-on: ubuntu-latest
+    # gitleaks liste les commits d'une demande de fusion via l'API : sans pull-requests: read, l'étape échoue sur les demandes de fusion (hypothèse à confirmer à la prochaine exécution)
+    permissions: { contents: read, pull-requests: read }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -15,12 +17,127 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Vérifier les fichiers obligatoires
+      - name: Fichiers obligatoires
         run: |
           for f in README.md SECURITY.md LICENSE docs/DECISIONS.md docs/ARCHITECTURE.md docs/SECURITY.md .env.example docker-compose.yml; do
             test -f "$f" || { echo "Manquant: $f"; exit 1; }; done
+      - name: Audit statique PHP/Blade (classes non importées, méthodes, variables de vues)
+        run: python3 infra/audit/php_static_audit.py
+      - name: Audit du portail (poids, CSP, accessibilité, contrastes WCAG)
+        run: python3 infra/audit/portal_audit.py
       - name: Aucun .env versionné
         run: "! git ls-files | grep -E '(^|/)\\.env$'"
-  # À activer à l'Étape 1 (backend initialisé) :
-  # backend: Pest + PHPStan/Larastan + Pint sur PostgreSQL 17 (tests RLS avec comptes applicatifs réels)
-  # mobile: flutter analyze + flutter test
+  # Tests de la couche base : RLS forcée, isolation, audit chaîné, habilitations, sessions (PostgreSQL 17, comptes applicatifs réels).
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: ci_only_password }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: PGHOST=localhost SUPER_PW=ci_only_password bash infra/tests/db/run.sh
+      - name: Extensions PHP nécessaires aux audits
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq php-cli php-pgsql php-mbstring
+      # Audit PHP <-> base : fonctions (existence, arguments, droits), colonnes lues/écrites, routes, vues, configuration (outil validé par injection de défauts).
+      - run: PGHOST=localhost PGPASSWORD=ci_only_password python3 infra/audit/integration_audit.py
+      # Banc d'essai de bout en bout : exécute le vrai code des contrôleurs (mini-simulation de Laravel) contre la base migrée, avec le compte applicatif réel.
+      - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/e2e/harness.php
+      # Test d'intrusion interne : établissement et citoyen hostiles contre des données victimes réelles
+      - run: PGHOST=localhost PGPASSWORD=ci_only_password php infra/audit/pentest/attacks.php
+      # pg_dump refuse de sauvegarder un serveur plus récent que lui : la machine embarque le client 16, le serveur est en 17
+      - name: Client PostgreSQL 17 (même version que le serveur)
+        run: |
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      # R9 : sauvegarde, restauration dans une base neuve, comparaison d'intégrité et d'isolation
+      - run: PGHOST=localhost SUPER_PW=ci_only_password bash infra/tests/recovery_test.sh
+  # Chiffrement par enveloppe : test autonome (sans Laravel ni base).
+  crypto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.4", extensions: "openssl, mbstring, sodium" }
+      - run: php backend/tests/Standalone/envelope_test.php
+      - run: php backend/tests/Standalone/signature_test.php
+      - run: php backend/tests/Standalone/portal_test.php
+      - run: php backend/tests/Standalone/intake_test.php
+      - run: php backend/tests/Standalone/finance_test.php
+      - run: php backend/tests/Standalone/hardening_test.php
+      - run: php backend/tests/Standalone/context_seal_test.php
+  # ⚠ Job NON VÉRIFIÉ à la date de l'Étape 1 (Composer indisponible dans l'environnement de génération) : peut nécessiter des corrections.
+  backend:
+    runs-on: ubuntu-latest
+    needs: database
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: ci_only_password }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_DATABASE: civitas
+      DB_USERNAME: civitas_app
+      DB_PASSWORD: ci_app_password
+      DB_MIGRATION_USERNAME: civitas_migrator
+      DB_MIGRATION_PASSWORD: ci_migrator_password
+      TEST_SUPER_USER: postgres
+      TEST_SUPER_PW: ci_only_password
+      SETUP_TOKEN: ci_setup_token_value
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci_only_password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: "8.4", extensions: "pdo_pgsql, sodium, mbstring", coverage: pcov }
+      - run: |
+          echo "KMS_SIM_KEY=$(openssl rand -base64 32)" >> $GITHUB_ENV
+          echo "BLIND_INDEX_KEY=$(openssl rand -base64 32)" >> $GITHUB_ENV
+          echo "CTX_SECRET=$(openssl rand -hex 32)" >> $GITHUB_ENV
+      - run: sh infra/scripts/bootstrap-backend.sh
+      - run: sh infra/scripts/db-init.sh
+        env: { DB_DATABASE: civitas, DB_MIGRATION_PASSWORD: ci_migrator_password, DB_PASSWORD: ci_app_password }
+      - run: php artisan key:generate && php artisan migrate --database=migrator --force
+        working-directory: backend
+      # contexte scellé : sans ce secret dans la base, aucun accès n'est accordé (échec fermé)
+      - run: sh infra/scripts/install-ctx-secret.sh
+        env: { DB_DATABASE: civitas }
+      - run: vendor/bin/pint --test
+        working-directory: backend
+      - run: vendor/bin/phpstan analyse --memory-limit=1G
+        working-directory: backend
+      - run: vendor/bin/pest
+        working-directory: backend
+      # ⚠ NON VÉRIFIÉ : S-21. Analyse des vulnérabilités des dépendances et inventaire logiciel (SBOM). Le composer.lock généré au premier passage doit être versionné.
+      - run: composer audit
+        working-directory: backend
+      - run: |
+          composer config allow-plugins.cyclonedx/cyclonedx-php-composer true
+          composer require --dev cyclonedx/cyclonedx-php-composer --no-interaction
+          composer CycloneDX:make-sbom --output-format=JSON --output-file=sbom.json
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        with: { name: sbom, path: backend/sbom.json }
+  # ⚠ Job NON VÉRIFIÉ : le code Flutter n'a jamais été compilé (aucun SDK dans l'environnement de génération).
+  mobile:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
