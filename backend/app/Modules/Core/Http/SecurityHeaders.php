@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Core\Http;
 
 /** Jeux d'en-têtes de sécurité (logique pure, testée seule). API : aucune ressource, aucun cadre, jamais de cache. Portail : même origine uniquement ; géolocalisation et caméra autorisées POUR LUI SEUL (formulaire de signalement). */

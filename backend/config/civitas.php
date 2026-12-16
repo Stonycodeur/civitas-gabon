@@ -1,4 +1,5 @@
 <?php
+
 return [
     'mode' => env('CIVITAS_MODE', 'central'),            // central | local
     'demo_mode' => (bool) env('DEMO_MODE', false),        // doit rester false en production (S-24)

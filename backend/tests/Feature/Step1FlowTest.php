@@ -1,4 +1,5 @@
 <?php
+
 // ⚠ Écrit à l'Étape 1 mais NON EXÉCUTÉ dans l'environnement de génération (pas de Composer). À exécuter en CI / en local
 // après : infra/scripts/bootstrap-backend.sh, infra/scripts/db-init.sh, php artisan migrate --database=migrator
 use Illuminate\Support\Facades\DB;
@@ -6,15 +7,18 @@ use PragmaRX\Google2FA\Google2FA;
 
 const PW = 'Mot-de-passe-FICTIF-12!';
 
-function firstRun(): array {
+function firstRun(): array
+{
     $r = test()->withHeader('X-Setup-Token', config('civitas.setup_token'))->postJson('/api/v1/setup/first-run', [
         'establishment_code' => 'gabon', 'establishment_name' => 'Autorité nationale (fictif)', 'email' => 'admin@example.invalid',
         'full_name' => 'Admin Fictif', 'password' => PW]);
     $r->assertCreated();
     parse_str(parse_url($r->json('totp_provisioning_uri'), PHP_URL_QUERY), $q);
+
     return [$r->json('user_id'), $q['secret']];
 }
-function login(string $secret, string $email = 'admin@example.invalid', string $pw = PW) {
+function login(string $secret, string $email = 'admin@example.invalid', string $pw = PW)
+{
     return test()->postJson('/api/v1/auth/login', ['email' => $email, 'password' => $pw, 'totp' => (new Google2FA)->getCurrentOtp($secret)]);
 }
 
@@ -54,7 +58,9 @@ it('détecte la réutilisation d\'un jeton de renouvellement et révoque la sess
 
 it('verrouille progressivement après 5 échecs', function () {
     [, $secret] = firstRun();
-    for ($i = 0; $i < 5; $i++) $this->postJson('/api/v1/auth/login', ['email' => 'admin@example.invalid', 'password' => 'faux', 'totp' => '000000']);
+    for ($i = 0; $i < 5; $i++) {
+        $this->postJson('/api/v1/auth/login', ['email' => 'admin@example.invalid', 'password' => 'faux', 'totp' => '000000']);
+    }
     login($secret)->assertUnauthorized();   // même avec les bons identifiants : compte verrouillé
 });
 
@@ -71,8 +77,11 @@ it('crée des établissements, cloisonne les administrateurs, et refuse le motif
     $terr = collect($this->withHeaders($h)->getJson('/api/v1/territories/tree')->json('data'))->keyBy('code');
     $mk = fn ($code, $t) => $this->withHeaders($h)->postJson('/api/v1/establishments', ['parent_id' => $nat, 'territory_id' => $terr[$t]['id'],
         'type' => 'COMMUNE', 'code' => $code, 'name' => "Mairie $code (fictif)"])->assertCreated()->json('data.id');
-    $a = $mk('commune_a', 'commune_a'); $b = $mk('commune_b', 'commune_b');
-    foreach ([$a, $b] as $id) $this->withHeaders($h)->postJson("/api/v1/establishments/$id/activate")->assertOk();
+    $a = $mk('commune_a', 'commune_a');
+    $b = $mk('commune_b', 'commune_b');
+    foreach ([$a, $b] as $id) {
+        $this->withHeaders($h)->postJson("/api/v1/establishments/$id/activate")->assertOk();
+    }
 
     // création de l'administrateur : le motif est obligatoire pour agir sur un établissement fils
     $this->withHeaders($h)->postJson("/api/v1/establishments/$a/admins", ['email' => 'adm.a@example.invalid', 'full_name' => 'Admin A'])->assertNotFound();

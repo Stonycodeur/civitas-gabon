@@ -1,6 +1,8 @@
 <?php
+
 namespace App\Modules\Portal\Http;
 
+use App\Modules\Core\Http\SecurityHeaders;
 use Closure;
 use Illuminate\Http\Request;
 
@@ -10,7 +12,10 @@ class PortalHeaders
     public function handle(Request $request, Closure $next)
     {
         $r = $next($request);
-        foreach (\App\Modules\Core\Http\SecurityHeaders::portal() as $k => $v) $r->headers->set($k, $v);
+        foreach (SecurityHeaders::portal() as $k => $v) {
+            $r->headers->set($k, $v);
+        }
+
         return $r;
     }
 }

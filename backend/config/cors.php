@@ -1,4 +1,5 @@
 <?php
+
 // CORS restreint (cahier 10.8) : l'API n'est appelée ni depuis un navigateur tiers ni avec des cookies ; le portail est de même origine. Aucune origine par défaut.
 return [
     'paths' => ['api/*'],

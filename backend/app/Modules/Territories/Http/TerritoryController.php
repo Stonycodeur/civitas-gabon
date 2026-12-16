@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Territories\Http;
 
 use App\Modules\Audit\AuditLogger;
@@ -23,6 +24,7 @@ class TerritoryController extends Controller
                 [$n['parent_path'] ?? null, $n['level'], $n['code'], $n['name']]);
         }
         AuditLogger::log($r, 'territories.imported', 'geo.territories', null, null, ['count' => count($d['nodes'])]);
+
         return response()->json(['imported' => count($d['nodes'])], 201);
     }
 }

@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Iam\Http;
 
 use App\Modules\Audit\AuditLogger;
@@ -41,8 +42,12 @@ class SetupController extends Controller
             DB::select("select set_config('app.user_id', ?, true)", [$userId]);   // mise à jour de son propre compte : la base l'exige identifié
             DB::update("update iam.users set totp_secret_encrypted = decode(?, 'base64') where id = ?", [base64_encode(Crypt::encryptString($secret)), $userId]);
             DB::commit();
-        } catch (\Throwable $e) { DB::rollBack(); throw $e; }
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
         AuditLogger::log($r, 'setup.totp_provisioned', 'user', $userId, null, [], $userId, $d['establishment_code']);
+
         // Le secret n'est montré qu'UNE fois (à scanner dans l'application d'authentification).
         return response()->json(['user_id' => $userId, 'totp_provisioning_uri' => $g2fa->getQRCodeUrl(config('app.name'), $d['email'], $secret)], 201);
     }

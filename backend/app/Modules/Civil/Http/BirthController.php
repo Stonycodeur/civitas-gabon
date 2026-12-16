@@ -1,8 +1,9 @@
 <?php
+
 namespace App\Modules\Civil\Http;
 
-use App\Modules\Civil\BirthSealer;
 use App\Modules\Audit\AuditLogger;
+use App\Modules\Civil\BirthSealer;
 use App\Modules\Core\MapsDatabaseErrors;
 use App\Modules\Crypto\EnvelopeCrypto;
 use App\Modules\Crypto\KeyRing;
@@ -20,6 +21,7 @@ class BirthController extends Controller
     use MapsDatabaseErrors;
 
     private const META = 'id, reference, establishment_id, status, channel, zone_level, birth_date, declared_on, deadline_due, late, created_by, reviewed_by, approved_by, approved_at, registered_by, registered_at, version, created_at, updated_at';
+
     // action => [état cible, motif obligatoire]
     public const ACTIONS = ['submit' => ['SUBMITTED', false], 'review' => ['UNDER_REVIEW', false], 'request_info' => ['INCOMPLETE', true],
         'approve' => ['APPROVED', false], 'reject' => ['REJECTED', true], 'register' => ['REGISTERED', false], 'cancel' => ['CANCELLED', true]];
@@ -29,16 +31,29 @@ class BirthController extends Controller
     private function sealText(string $est, string $text): string
     {
         [$ver, $dek] = $this->keys->active($est);
+
         return base64_encode(EnvelopeCrypto::encrypt($text, 'est:'.$est, $dek, $ver));
     }
-    private function open(string $est, $blob): array { return $this->sealer->open($est, $blob); }
+
+    private function open(string $est, $blob): array
+    {
+        return $this->sealer->open($est, $blob);
+    }
 
     public function index(Request $r)
     {
         $r->validate(['status' => 'sometimes|in:DRAFT,SUBMITTED,UNDER_REVIEW,INCOMPLETE,APPROVED,REJECTED,REGISTERED,CANCELLED', 'late' => 'sometimes|boolean', 'per_page' => 'sometimes|integer|between:1,100']);
-        $q = 'select '.self::META.' from civil.birth_declarations where true'; $b = [];
-        if ($r->filled('status')) { $q .= ' and status = ?'; $b[] = $r->query('status'); }
-        if ($r->has('late')) { $q .= ' and late = ?'; $b[] = $r->boolean('late'); }
+        $q = 'select '.self::META.' from civil.birth_declarations where true';
+        $b = [];
+        if ($r->filled('status')) {
+            $q .= ' and status = ?';
+            $b[] = $r->query('status');
+        }
+        if ($r->has('late')) {
+            $q .= ' and late = ?';
+            $b[] = $r->boolean('late');
+        }
+
         // sql-dynamique-ok: fragments figés ; per_page validé (1 à 100) puis converti en entier
         return ['data' => DB::select($q.' order by created_at desc limit '.(int) $r->query('per_page', 50), $b)];
     }
@@ -46,6 +61,7 @@ class BirthController extends Controller
     public function show(string $id)
     {
         $d = DB::selectOne('select '.self::META.' from civil.birth_declarations where id = ?', [$id]);
+
         return $d ? ['data' => $d] : $this->notFound();
     }
 
@@ -53,13 +69,16 @@ class BirthController extends Controller
     {
         $d = $r->validate(BirthSealer::contentRules() + ['birth_date' => 'required|date_format:Y-m-d|before_or_equal:today', 'declared_on' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'channel' => 'required|in:WEB,MOBILE,USSD,SMS,KIOSK,RELAY_AGENT,COUNTER', 'zone_level' => 'required|integer|between:1,4', 'submit' => 'sometimes|boolean']);
-        $est = $r->user()->establishment_id; $id = (string) Str::uuid();
+        $est = $r->user()->establishment_id;
+        $id = (string) Str::uuid();
         [$blob, $sha, $dup] = $this->sealer->seal($est, $this->sealer->payload($d), $d['birth_date']);
+
         return $this->guard(function () use ($r, $d, $est, $id, $blob, $sha, $dup) {
             $row = DB::selectOne("insert into civil.birth_declarations(id, establishment_id, status, channel, zone_level, birth_date, declared_on, content_encrypted, content_sha256, dup_hash)
                 values (?, ?, ?, ?, ?, ?, coalesce(?::date, current_date), decode(?, 'base64'), decode(?, 'hex'), decode(?, 'hex')) returning id, reference, status, late, deadline_due",
                 [$id, $est, ($d['submit'] ?? false) ? 'SUBMITTED' : 'DRAFT', $d['channel'], $d['zone_level'], $d['birth_date'], $d['declared_on'] ?? null, $blob, $sha, $dup]);
             AuditLogger::log($r, 'civil.birth_created', 'birth_declaration', $row->id);
+
             // Une pré-déclaration n'est JAMAIS un acte (RG3/RG10) : le numéro de dossier + l'état en témoignent.
             return response()->json(['data' => $row], 201);
         });
@@ -69,13 +88,19 @@ class BirthController extends Controller
     {
         $d = $r->validate(BirthSealer::contentRules() + ['birth_date' => 'required|date_format:Y-m-d|before_or_equal:today']);
         $cur = DB::selectOne('select establishment_id from civil.birth_declarations where id = ?', [$id]);
-        if (! $cur) return $this->notFound();
+        if (! $cur) {
+            return $this->notFound();
+        }
         [$blob, $sha, $dup] = $this->sealer->seal($cur->establishment_id, $this->sealer->payload($d), $d['birth_date']);
+
         return $this->guard(function () use ($r, $id, $d, $blob, $sha, $dup) {
             $row = DB::selectOne("update civil.birth_declarations set content_encrypted = decode(?, 'base64'), content_sha256 = decode(?, 'hex'), dup_hash = decode(?, 'hex'), birth_date = ?
                 where id = ? returning id, version, late, deadline_due", [$blob, $sha, $dup, $d['birth_date'], $id]);
-            if (! $row) return $this->notFound();
+            if (! $row) {
+                return $this->notFound();
+            }
             AuditLogger::log($r, 'civil.birth_updated', 'birth_declaration', $id);
+
             return ['data' => $row];
         });
     }
@@ -85,21 +110,33 @@ class BirthController extends Controller
         [$to, $needsReason] = self::ACTIONS[$action];
         $d = $r->validate(['reason' => ($needsReason ? 'required' : 'nullable').'|string|max:1000']);
         $cur = DB::selectOne('select establishment_id from civil.birth_declarations where id = ?', [$id]);
-        if (! $cur) return $this->notFound();
+        if (! $cur) {
+            return $this->notFound();
+        }
+
         return $this->guard(function () use ($r, $id, $to, $action, $d, $cur) {
             $sql = 'update civil.birth_declarations set status = ?'.(! empty($d['reason']) ? ", status_reason_enc = decode(?, 'base64')" : '').' where id = ? returning id, reference, status, version';
-            $b = [$to]; if (! empty($d['reason'])) $b[] = $this->sealText($cur->establishment_id, $d['reason']); $b[] = $id;
+            $b = [$to];
+            if (! empty($d['reason'])) {
+                $b[] = $this->sealText($cur->establishment_id, $d['reason']);
+            } $b[] = $id;
             // sql-dynamique-ok: fragment figé conditionnel ; la raison est liée (?), jamais concaténée
             $row = DB::selectOne($sql, $b);
-            if (! $row) return $this->notFound();
+            if (! $row) {
+                return $this->notFound();
+            }
             AuditLogger::log($r, 'civil.birth_'.$action, 'birth_declaration', $id, null, ['to' => $to]);
+
             return ['data' => $row];
         });
     }
 
     public function timeline(string $id)
     {
-        if (! DB::selectOne('select 1 as x from civil.birth_declarations where id = ?', [$id])) return $this->notFound();
+        if (! DB::selectOne('select 1 as x from civil.birth_declarations where id = ?', [$id])) {
+            return $this->notFound();
+        }
+
         return ['data' => DB::select('select from_status, to_status, actor, occurred_at from civil.birth_events where declaration_id = ? order by occurred_at, id', [$id])];
     }
 
@@ -108,7 +145,10 @@ class BirthController extends Controller
     {
         $d = $r->validate(['motive' => 'required|string|max:50']);
         $cur = DB::selectOne('select establishment_id from civil.birth_declarations where id = ?', [$id]);
-        if (! $cur) return $this->notFound();
+        if (! $cur) {
+            return $this->notFound();
+        }
+
         return $this->guard(fn () => ['data' => $this->open($cur->establishment_id, DB::selectOne('select civil.read_birth_content(?, ?) as c', [$id, $d['motive']])->c)]);
     }
 
@@ -116,7 +156,10 @@ class BirthController extends Controller
     {
         $d = $r->validate(['motive' => 'required|string|max:50']);
         $cur = DB::selectOne('select establishment_id from civil.birth_acts where id = ?', [$id]);
-        if (! $cur) return $this->notFound();
+        if (! $cur) {
+            return $this->notFound();
+        }
+
         return $this->guard(fn () => ['data' => $this->open($cur->establishment_id, DB::selectOne('select civil.read_act_content(?, ?) as c', [$id, $d['motive']])->c)]);
     }
 
@@ -124,12 +167,16 @@ class BirthController extends Controller
     {
         $d = $r->validate(BirthSealer::contentRules() + ['act_id' => 'required|uuid', 'reason' => 'required|string|max:1000', 'birth_date' => 'required|date_format:Y-m-d']);
         $act = DB::selectOne('select establishment_id from civil.birth_acts where id = ?', [$d['act_id']]);
-        if (! $act) return $this->notFound();
+        if (! $act) {
+            return $this->notFound();
+        }
         [$blob, $sha] = $this->sealer->seal($act->establishment_id, $this->sealer->payload($d), $d['birth_date']);
+
         return $this->guard(function () use ($r, $d, $act, $blob, $sha) {
             $row = DB::selectOne("insert into civil.rectifications(act_id, establishment_id, reason_enc, new_content_encrypted, new_content_sha256)
                 values (?, ?, decode(?, 'base64'), decode(?, 'base64'), decode(?, 'hex')) returning id, status", [$d['act_id'], $act->establishment_id, $this->sealText($act->establishment_id, $d['reason']), $blob, $sha]);
             AuditLogger::log($r, 'civil.rectification_requested', 'rectification', $row->id);
+
             return response()->json(['data' => $row], 201);
         });
     }
@@ -137,11 +184,15 @@ class BirthController extends Controller
     public function decideRectification(Request $r, string $id)
     {
         $d = $r->validate(['decision' => 'required|in:approve,reject', 'decision_reference' => 'required|string|max:200']);
+
         return $this->guard(function () use ($r, $id, $d) {
             $row = DB::selectOne('update civil.rectifications set status = ?, decision_reference = ? where id = ? returning id, status, new_act_id',
                 [$d['decision'] === 'approve' ? 'APPROVED' : 'REJECTED', $d['decision_reference'], $id]);
-            if (! $row) return $this->notFound();
+            if (! $row) {
+                return $this->notFound();
+            }
             AuditLogger::log($r, 'civil.rectification_'.$d['decision'], 'rectification', $id, null, ['reference' => $d['decision_reference']]);
+
             return ['data' => $row];
         });
     }

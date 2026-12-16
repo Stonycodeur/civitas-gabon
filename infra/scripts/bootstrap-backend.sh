@@ -12,5 +12,7 @@ fi
 composer require pragmarx/google2fa --no-interaction
 composer require --dev pestphp/pest pestphp/pest-plugin-laravel larastan/larastan laravel/pint dedoc/scramble --with-all-dependencies --no-interaction
 grep -q CoreServiceProvider bootstrap/providers.php || sed -i 's/^\];/    App\\Modules\\Core\\CoreServiceProvider::class,\n];/' bootstrap/providers.php
+# le sed ci-dessus insère un nom de classe complet : Pint (contrôle de style de la CI) exige un « use » ; on repasse Pint sur ce seul fichier
+vendor/bin/pint --quiet bootstrap/providers.php
 [ -f .env ] || cp ../.env.example .env
 echo "Squelette prêt. Configurer .env (mots de passe de DEV), puis db-init.sh et : php artisan migrate --database=migrator"

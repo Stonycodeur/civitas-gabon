@@ -1,7 +1,8 @@
 <?php
+
 use App\Modules\Portal\Http\PortalController as P;
-use App\Modules\Reports\Http\CitizenReportController as CR;
 use App\Modules\Portal\Http\PortalHeaders;
+use App\Modules\Reports\Http\CitizenReportController as CR;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('portail')->middleware(['web', PortalHeaders::class])->group(function () {

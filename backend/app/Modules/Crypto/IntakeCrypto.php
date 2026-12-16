@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Crypto;
 
 /**
@@ -9,16 +10,25 @@ final class IntakeCrypto
 {
     public function __construct(private Kms $kms, private string $wrappedDekBase64)
     {
-        if (base64_decode($wrappedDekBase64, true) === false || $wrappedDekBase64 === '') throw new \InvalidArgumentException('PORTAL_INTAKE_DEK_WRAPPED manquante.');
+        if (base64_decode($wrappedDekBase64, true) === false || $wrappedDekBase64 === '') {
+            throw new \InvalidArgumentException('PORTAL_INTAKE_DEK_WRAPPED manquante.');
+        }
     }
 
-    private function dek(): string { return $this->kms->unwrap(base64_decode($this->wrappedDekBase64, true)); }
+    private function dek(): string
+    {
+        return $this->kms->unwrap(base64_decode($this->wrappedDekBase64, true));
+    }
 
-    public function seal(array $content): string { return EnvelopeCrypto::encrypt(EnvelopeCrypto::canonicalJson($content), 'intake', $this->dek(), 0); }
+    public function seal(array $content): string
+    {
+        return EnvelopeCrypto::encrypt(EnvelopeCrypto::canonicalJson($content), 'intake', $this->dek(), 0);
+    }
 
     public function open($blob): array
     {
         $raw = is_resource($blob) ? stream_get_contents($blob) : $blob;
+
         return json_decode(EnvelopeCrypto::decrypt($raw, 'intake', fn (int $v) => $this->dek()), true, 512, JSON_THROW_ON_ERROR);
     }
 }

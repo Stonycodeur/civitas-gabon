@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+// TODO(migration) : package:flutter/material.dart est déprécié depuis Flutter 3.47 au profit de package:material_ui/material_ui.dart ; migration à faire et à tester avec le SDK (cf. docs/DECISIONS.md, D-078).
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../sync/api_client.dart';

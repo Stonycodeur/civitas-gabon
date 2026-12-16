@@ -1,14 +1,22 @@
 <?php
+
 // Test autonome : php backend/tests/Standalone/portal_test.php
 require __DIR__.'/../../app/Modules/Portal/UssdMenu.php';
 require __DIR__.'/../../app/Modules/Portal/Phone.php';
-use App\Modules\Portal\{UssdMenu as U, Phone};
+use App\Modules\Portal\Phone;
+use App\Modules\Portal\UssdMenu as U;
 
-$ok = 0; $ko = 0;
-function check(string $n, bool $c): void { global $ok, $ko; $c ? $ok++ : $ko++; echo ($c ? '  ok   ' : '  FAIL ').$n."\n"; }
+$ok = 0;
+$ko = 0;
+function check(string $n, bool $c): void
+{
+    global $ok, $ko;
+    $c ? $ok++ : $ko++;
+    echo ($c ? '  ok   ' : '  FAIL ').$n."\n";
+}
 $today = new DateTimeImmutable('2026-11-19');
 $C = [['id' => 'e1', 'name' => 'Mairie Arrondissement 1'], ['id' => 'e2', 'name' => 'Mairie Arrondissement 2'], ['id' => 'e3', 'name' => 'Commune de Port-Gentil']];
-$r = fn (string $t, array $c = null) => U::respond($t, $c ?? $C, $today);
+$r = fn (string $t, ?array $c = null) => U::respond($t, $c ?? $C, $today);
 
 check('menu principal', ! $r('')['end'] && str_contains($r('')['message'], 'Declarer une naissance'));
 check('aide : fin de session, sans paiement', $r('3')['end'] && str_contains($r('3')['message'], 'Aucun paiement'));
@@ -16,7 +24,9 @@ check('choix invalide : fin', $r('9')['end']);
 check('liste des communes numérotée', str_contains($r('1')['message'], '3. Commune de Port-Gentil'));
 check('commune hors liste : fin', $r('1*4')['end'] && $r('1*0')['end'] && $r('1*x')['end']);
 check('date demandée', $r('1*2')['message'] === 'Date de naissance (JJMMAAAA)');
-foreach (['31022026' => 'calendrier', '1511202' => 'trop courte', 'abcdefgh' => 'lettres', '20112026' => 'futur'] as $v => $why) check("date invalide ($why) : fin", $r("1*1*$v")['end'] && str_contains($r("1*1*$v")['message'], 'ate'));
+foreach (['31022026' => 'calendrier', '1511202' => 'trop courte', 'abcdefgh' => 'lettres', '20112026' => 'futur'] as $v => $why) {
+    check("date invalide ($why) : fin", $r("1*1*$v")['end'] && str_contains($r("1*1*$v")['message'], 'ate'));
+}
 check('naissance de plus d\'un an : à déclarer en mairie', $r('1*1*01012025')['end'] && str_contains($r('1*1*01012025')['message'], 'mairie'));
 check('date du jour acceptée', ! $r('1*1*19112026')['end'] && str_contains($r('1*1*19112026')['message'], 'Nom de famille'));
 check('nom avec chiffres refusé', $r('1*1*15112026*DUP0NT')['end']);
@@ -38,8 +48,9 @@ check('aucune commune disponible : service indisponible', $r('1', [])['end']);
 $many = array_map(fn ($i) => ['id' => "e$i", 'name' => "Commune numero $i"], range(1, 12));
 check('liste limitée à 8 communes', substr_count($r('1', $many)['message'], "\n") === 8 && $r('1*9', $many)['end']);
 // Longueur des écrans : jamais plus de 182 caractères, même avec des saisies maximales
-$long = str_repeat('A', 49); $maxName = [['id' => 'e1', 'name' => str_repeat('N', 80)]];
-$screens = [$r(''), $r('1', $maxName), $r('1*1', $maxName), $r("1*1*15112026", $maxName), $r("1*1*15112026*$long", $maxName), $r("1*1*15112026*$long*$long", $maxName),
+$long = str_repeat('A', 49);
+$maxName = [['id' => 'e1', 'name' => str_repeat('N', 80)]];
+$screens = [$r(''), $r('1', $maxName), $r('1*1', $maxName), $r('1*1*15112026', $maxName), $r("1*1*15112026*$long", $maxName), $r("1*1*15112026*$long*$long", $maxName),
     $r("1*1*15112026*$long*$long*$long", $maxName), $r("1*1*15112026*$long*$long*$long*1", $maxName), $r('3'), $r('2'), $r('9')];
 check('tous les écrans ≤ 182 caractères', array_reduce($screens, fn ($ok, $x) => $ok && strlen($x['message']) <= U::MAX_SCREEN, true));
 check('écrans en ASCII (GSM-7 sûr)', array_reduce($screens, fn ($ok, $x) => $ok && mb_check_encoding($x['message'], 'ASCII'), true));
@@ -56,4 +67,5 @@ check('vide refusé', Phone::normalize('') === null);
 $k = random_bytes(32);
 check('empreinte du numéro : 32 octets, stable', strlen(Phone::hash('+241612345678', $k)) === 32 && Phone::hash('+241612345678', $k) === Phone::hash('+241612345678', $k));
 check('empreinte : numéros et secrets distincts', Phone::hash('+241612345678', $k) !== Phone::hash('+241612345679', $k) && Phone::hash('+241612345678', $k) !== Phone::hash('+241612345678', random_bytes(32)));
-echo "\nRésultat : $ok réussis, $ko échoués\n"; exit($ko ? 1 : 0);
+echo "\nRésultat : $ok réussis, $ko échoués\n";
+exit($ko ? 1 : 0);

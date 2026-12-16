@@ -1,4 +1,4 @@
-# Configuration gitleaks de CIVITAS-GABON : règles par défaut + UNE exception étroite.
+# Configuration gitleaks de CIVITAS-GABON : règles par défaut + exceptions ÉTROITES et justifiées (validé avec gitleaks 8.24.3, la version de la CI).
 title = "CIVITAS-GABON"
 
 [extend]
@@ -7,4 +7,9 @@ useDefault = true
 [allowlist]
 description = "Mots de passe volontairement FAUX envoyés par le test d'intrusion interne (infra/audit/pentest/attacks.php) pour vérifier qu'un compte inexistant et un mot de passe incorrect donnent la même réponse. Valeurs fictives."
 regexes = ['''^Faux[A-Za-z0-9._-]*$''']
-paths = []
+
+[[rules]]
+id = "generic-api-key"
+[rules.allowlist]
+description = "Fichiers de TEST et d'AUDIT : chaînes factices (chemins piégés, mots de passe de test) qui ressemblent volontairement à des secrets. Seule la règle générique est assouplie, et seulement ici : les règles à format précis (jetons GitHub, clés AWS, clés privées…) restent actives dans tout le dépôt."
+paths = ['''^backend/tests/Standalone/.*\.php$''', '''^infra/audit/.*\.(php|py)$''']

@@ -1,4 +1,5 @@
 <?php
+
 // Les tests s'exécutent contre un VRAI PostgreSQL avec le VRAI compte applicatif (jamais de SQLite, jamais de contournement RLS).
 // Base préparée par infra/scripts/db-init.sh + php artisan migrate --database=migrator.
 // Seule la remise à zéro et les vérifications hors RLS utilisent la connexion « testadmin » (superutilisateur de TEST, jamais en exploitation).

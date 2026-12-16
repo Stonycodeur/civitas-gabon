@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Archives\Http;
 
 use App\Modules\Audit\AuditLogger;
@@ -28,10 +29,12 @@ class ArchiveController extends Controller
         $d = $r->validate(['register_kind' => 'required|in:BIRTH,MARRIAGE,DEATH,RECOGNITION,OTHER', 'register_year' => 'required|integer|between:1800,2200', 'title' => 'required|string|max:200',
             'storage_key' => ['required', 'regex:/^[a-z0-9\/_-]{10,200}$/'], 'file_sha256' => 'required|regex:/^[0-9a-f]{64}$/', 'size_bytes' => 'required|integer|min:1',
             'mime' => 'required|in:application/pdf,image/png,image/jpeg,image/tiff', 'page_count' => 'nullable|integer|min:1']);
+
         return $this->guard(function () use ($r, $d) {
             $row = DB::selectOne("insert into arch.documents(establishment_id, register_kind, register_year, title, storage_key, file_sha256, size_bytes, mime, page_count) values (?, ?, ?, ?, ?, decode(?, 'hex'), ?, ?, ?) returning id, av_status, retention_until",
                 [$r->user()->establishment_id, $d['register_kind'], $d['register_year'], $d['title'], $d['storage_key'], $d['file_sha256'], $d['size_bytes'], $d['mime'], $d['page_count'] ?? null]);
             AuditLogger::log($r, 'arch.document_added', 'archive', $row->id);
+
             return response()->json(['data' => $row], 201);   // statut PENDING : aucun téléchargement tant que l'antivirus n'a pas conclu
         });
     }
@@ -39,12 +42,18 @@ class ArchiveController extends Controller
     public function avResult(Request $r, string $id)
     {
         $d = $r->validate(['result' => 'required|in:CLEAN,INFECTED']);
-        return $this->guard(function () use ($id, $d) { DB::selectOne('select arch.set_av_result(?, ?)', [$id, $d['result']]); return response()->noContent(); });
+
+        return $this->guard(function () use ($id, $d) {
+            DB::selectOne('select arch.set_av_result(?, ?)', [$id, $d['result']]);
+
+            return response()->noContent();
+        });
     }
 
     public function download(Request $r, string $id)
     {
         $d = $r->validate(['motive' => 'required|string|max:50']);
+
         return $this->guard(fn () => ['data' => ['storage_key' => DB::selectOne('select arch.request_download(?, ?) as k', [$id, $d['motive']])->k, 'signed_url' => null]]);   // lien signé : non implémenté
     }
 
@@ -53,6 +62,7 @@ class ArchiveController extends Controller
         return $this->guard(function () use ($r, $id) {
             $key = DB::selectOne('select arch.eliminate(?) as k', [$id])->k;
             AuditLogger::log($r, 'arch.eliminated_api', 'archive', $id);
+
             return ['data' => ['storage_key_to_delete' => $key]];
         });
     }
@@ -60,8 +70,10 @@ class ArchiveController extends Controller
     public function addSuggestion(Request $r, string $id)
     {
         $d = $r->validate(['page' => 'required|integer|min:1', 'text' => 'required|string|max:5000', 'proposed_act_number' => 'nullable|string|max:60', 'confidence' => 'nullable|numeric|between:0,1']);
+
         return $this->guard(function () use ($r, $id, $d) {
             $row = DB::selectOne("select arch.add_suggestion(?, ?, decode(?, 'base64'), ?, ?) as id", [$id, $d['page'], $this->vault->seal($r->user()->establishment_id, $d['text']), $d['proposed_act_number'] ?? null, $d['confidence'] ?? null]);
+
             return response()->json(['data' => ['suggestion_id' => $row->id]], 201);
         });
     }
@@ -70,6 +82,11 @@ class ArchiveController extends Controller
     public function reviewSuggestion(Request $r, string $id)
     {
         $d = $r->validate(['accept' => 'required|boolean']);
-        return $this->guard(function () use ($id, $d) { DB::selectOne('select arch.review_suggestion(?, ?)', [$id, $d['accept']]); return response()->noContent(); });
+
+        return $this->guard(function () use ($id, $d) {
+            DB::selectOne('select arch.review_suggestion(?, ?)', [$id, $d['accept']]);
+
+            return response()->noContent();
+        });
     }
 }

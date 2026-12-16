@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Iam\Http;
 
 use App\Modules\Audit\AuditLogger;
@@ -15,7 +16,11 @@ class AuthController extends Controller
 {
     private const GENERIC = ['code' => 'IDENTIFIANTS_INVALIDES', 'message' => 'Identifiant, mot de passe ou code incorrect, ou compte momentanément bloqué.'];
 
-    private function newTokens(): array { return [bin2hex(random_bytes(32)), bin2hex(random_bytes(32))]; }
+    private function newTokens(): array
+    {
+        return [bin2hex(random_bytes(32)), bin2hex(random_bytes(32))];
+    }
+
     private function tokenResponse(string $access, string $refresh, bool $mustChange = false)
     {
         return response()->json(['token_type' => 'Bearer', 'access_token' => $access, 'refresh_token' => $refresh,
@@ -31,11 +36,13 @@ class AuthController extends Controller
         if (! $row) {   // même coût CPU et même réponse : pas d'énumération des comptes
             Hash::check($d['password'], Hash::make(Str::random(32)));
             AuditLogger::log($r, 'auth.login_failed', 'user', null, null, ['reason' => 'unknown'], null, '');
+
             return response()->json(self::GENERIC, 401);
         }
         $locked = $row->r_locked_until && now()->lt($row->r_locked_until);
         if ($locked || $row->r_status !== 'ACTIVE') {
             AuditLogger::log($r, 'auth.login_failed', 'user', $row->r_user_id, null, ['reason' => $locked ? 'locked' : 'inactive'], $row->r_user_id, (string) $row->r_establishment_path);
+
             return response()->json(self::GENERIC, 401);
         }
 
@@ -46,15 +53,19 @@ class AuthController extends Controller
         DB::selectOne('select iam.record_login_attempt(?, ?)', [$row->r_user_id, $ok]);
         if (! $ok) {
             AuditLogger::log($r, 'auth.login_failed', 'user', $row->r_user_id, null, ['reason' => 'credentials'], $row->r_user_id, (string) $row->r_establishment_path);
+
             return response()->json(self::GENERIC, 401);
         }
-        if ($row->r_totp_confirmed_at === null) DB::selectOne('select iam.confirm_totp(?)', [$row->r_user_id]);
+        if ($row->r_totp_confirmed_at === null) {
+            DB::selectOne('select iam.confirm_totp(?)', [$row->r_user_id]);
+        }
 
         [$access, $refresh] = $this->newTokens();
         DB::selectOne("select iam.start_session(?, ?, decode(?, 'hex'), decode(?, 'hex'), make_interval(mins => ?), make_interval(days => ?)) ", [
             $row->r_user_id, $d['device_id'] ?? null, hash('sha256', $access), hash('sha256', $refresh),
             config('civitas.access_ttl_minutes'), config('civitas.refresh_ttl_days')]);
         AuditLogger::log($r, 'auth.login', 'user', $row->r_user_id, null, ['method' => 'password+totp'], $row->r_user_id, (string) $row->r_establishment_path);
+
         return $this->tokenResponse($access, $refresh, (bool) $row->r_must_change_password);
     }
 
@@ -69,6 +80,7 @@ class AuthController extends Controller
         if ($res->r_status !== 'OK') {
             return response()->json(['code' => 'SESSION_INVALIDE', 'message' => 'Votre session a expirée. Veuillez vous reconnecter.'], 401);
         }
+
         return $this->tokenResponse($access, $refresh);
     }
 
@@ -76,6 +88,7 @@ class AuthController extends Controller
     {
         DB::selectOne('select iam.end_session(?)', [$r->user()->family_id]);
         AuditLogger::log($r, 'auth.logout', 'user', $r->user()->id);
+
         return response()->noContent();
     }
 
@@ -83,6 +96,7 @@ class AuthController extends Controller
     {
         $u = DB::selectOne('select id, email, full_name, establishment_id, status from iam.users where id = ?', [$r->user()->id]);
         $perms = array_map(fn ($x) => $x->p, DB::select('select p from iam.effective_permissions(?) as p', [$r->user()->id]));
+
         return ['user' => $u, 'permissions' => $perms];
     }
 
@@ -97,6 +111,7 @@ class AuthController extends Controller
         DB::update('update iam.users set password_hash = ?, must_change_password = false, password_changed_at = now() where id = ?',
             [Hash::make($d['new_password']), $r->user()->id]);
         AuditLogger::log($r, 'auth.password_changed', 'user', $r->user()->id);
+
         return response()->noContent();
     }
 }

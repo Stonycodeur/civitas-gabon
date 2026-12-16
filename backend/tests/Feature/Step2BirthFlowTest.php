@@ -1,13 +1,19 @@
 <?php
+
 // ⚠ Écrit à l'Étape 2, NON EXÉCUTÉ dans l'environnement de génération (pas de Composer). Les règles métier sont déjà prouvées
 // en base par infra/tests/db/step2.sh (171 tests exécutés) ; ce test vérifie le câblage HTTP, le chiffrement et la traduction des erreurs.
+use App\Modules\Crypto\Kms;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use PragmaRX\Google2FA\Google2FA;
 
-function sa() { return DB::connection('testadmin'); }
-function fixtures(): array {
+function sa()
+{
+    return DB::connection('testadmin');
+}
+function fixtures(): array
+{
     $sa = sa();
     $sa->unprepared("insert into geo.territories(level,code,name) values ('COUNTRY','gabon','Pays fictif');
       insert into geo.territories(parent_id,level,code,name) select id,'ARRONDISSEMENT','arr1','Arr 1' from geo.territories where code='gabon';
@@ -15,18 +21,24 @@ function fixtures(): array {
       insert into est.establishments(type,code,name,status) values ('NATIONAL','gabon','National (fictif)','ACTIF');
       insert into est.establishments(parent_id,territory_id,type,code,name,status) select e.id,t.id,'ARRONDISSEMENT','arr1','Arr 1','ACTIF' from est.establishments e, geo.territories t where e.code='gabon' and t.code='arr1';
       insert into est.establishments(parent_id,territory_id,type,code,name,status) select e.id,t.id,'ARRONDISSEMENT','arr2','Arr 2','ACTIF' from est.establishments e, geo.territories t where e.code='gabon' and t.code='arr2';");
+
     return [];
 }
-function makeUser(string $email, string $role, string $est, bool $habilitation = false): array {
+function makeUser(string $email, string $role, string $est, bool $habilitation = false): array
+{
     $secret = (new Google2FA)->generateSecretKey();
     $id = sa()->selectOne("insert into iam.users(establishment_id,email,full_name,password_hash,must_change_password,totp_secret_encrypted,totp_confirmed_at)
         select id,?,?,?,false,decode(?, 'base64'),now() from est.establishments where code=? returning id",
         [$email, 'Fictif '.$email, Hash::make('Mot-de-passe-FICTIF-12!'), base64_encode(Crypt::encryptString($secret)), $est])->id;
     sa()->insert('insert into iam.user_roles(user_id,role_code,establishment_id) select ?, ?, id from est.establishments where code=?', [$id, $role, $est]);
-    if ($habilitation) sa()->insert("insert into iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) select ?, id, 'OFFICIER_ETAT_CIVIL','Arrêté fictif',now()-interval '1 day' from est.establishments where code=?", [$id, $est]);
+    if ($habilitation) {
+        sa()->insert("insert into iam.legal_habilitations(user_id,establishment_id,kind,decision_reference,valid_from) select ?, id, 'OFFICIER_ETAT_CIVIL','Arrêté fictif',now()-interval '1 day' from est.establishments where code=?", [$id, $est]);
+    }
+
     return [$id, $secret];
 }
-function tokenFor(string $email, string $secret): string {
+function tokenFor(string $email, string $secret): string
+{
     return test()->postJson('/api/v1/auth/login', ['email' => $email, 'password' => 'Mot-de-passe-FICTIF-12!', 'totp' => (new Google2FA)->getCurrentOtp($secret)])->assertOk()->json('access_token');
 }
 const CONTENT = ['child' => ['first_name' => 'Enfant', 'last_name' => 'Fictif', 'sex' => 'F', 'birth_place' => 'Maternité fictive'],
@@ -34,7 +46,7 @@ const CONTENT = ['child' => ['first_name' => 'Enfant', 'last_name' => 'Fictif', 
 
 beforeEach(function () {
     config(['civitas.kms_sim_key' => base64_encode(random_bytes(32)), 'civitas.blind_index_key' => base64_encode(random_bytes(32))]);
-    $this->app->forgetInstance(\App\Modules\Crypto\Kms::class);
+    $this->app->forgetInstance(Kms::class);
 });
 
 it('mène une naissance de la déclaration à l\'acte, avec chiffrement et séparation des tâches', function () {
@@ -43,8 +55,10 @@ it('mène une naissance de la déclaration à l\'acte, avec chiffrement et sépa
     [, $sOf] = makeUser('officier@example.invalid', 'OFFICIER_EC', 'arr1', true);
     [, $sNo] = makeUser('officier.sans@example.invalid', 'OFFICIER_EC', 'arr1', false);
     [, $sOth] = makeUser('autre@example.invalid', 'AGENT_ADMIN', 'arr2');
-    $ag = tokenFor('agent@example.invalid', $sAg); $of = tokenFor('officier@example.invalid', $sOf);
-    $no = tokenFor('officier.sans@example.invalid', $sNo); $oth = tokenFor('autre@example.invalid', $sOth);
+    $ag = tokenFor('agent@example.invalid', $sAg);
+    $of = tokenFor('officier@example.invalid', $sOf);
+    $no = tokenFor('officier.sans@example.invalid', $sNo);
+    $oth = tokenFor('autre@example.invalid', $sOth);
 
     $c = $this->withToken($ag)->postJson('/api/v1/civil/births', CONTENT + ['birth_date' => now()->subDays(3)->toDateString(), 'channel' => 'COUNTER', 'zone_level' => 1, 'submit' => true])
         ->assertCreated()->assertJsonPath('data.status', 'SUBMITTED')->assertJsonPath('data.late', false);

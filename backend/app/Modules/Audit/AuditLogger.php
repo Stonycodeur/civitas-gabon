@@ -1,6 +1,8 @@
 <?php
+
 namespace App\Modules\Audit;
 
+use App\Modules\Core\ContextSeal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -15,7 +17,7 @@ class AuditLogger
     private static array $queue = [];
 
     public static function log(Request $r, string $action, ?string $resource = null, ?string $resourceId = null,
-                               ?string $motive = null, array $details = [], ?string $userId = null, ?string $path = null): void
+        ?string $motive = null, array $details = [], ?string $userId = null, ?string $path = null): void
     {
         $user = $r->user();
         self::$queue[] = ['path' => $path ?? ($user->establishment_path ?? ''), 'user' => $userId ?? ($user->id ?? null), 'action' => $action, 'resource' => $resource, 'resource_id' => $resourceId, 'motive' => $motive,
@@ -32,14 +34,18 @@ class AuditLogger
                 try {
                     DB::connection('audit')->transaction(function ($c) use ($e) {
                         $c->statement("select set_config('app.est_path', ?, true)", [$e['path']]);
-                        $c->statement("select set_config('app.ctx_sig', ?, true)", [\App\Modules\Core\ContextSeal::sign((string) config('civitas.ctx_secret'), (string) $e['path'], null, false)]);
+                        $c->statement("select set_config('app.ctx_sig', ?, true)", [ContextSeal::sign((string) config('civitas.ctx_secret'), (string) $e['path'], null, false)]);
                         $c->insert('insert into audit.logs(user_id, action, resource, resource_id, motive, ip, device, correlation_id, details) values (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb)',
                             [$e['user'], $e['action'], $e['resource'], $e['resource_id'], $e['motive'], $e['ip'], $e['device'], $e['cid'], $e['details']]);
                     });
                     $done = true;
-                } catch (\Throwable $ex) { usleep(50000 * $try); }
+                } catch (\Throwable $ex) {
+                    usleep(50000 * $try);
+                }
             }
-            if (! $done) error_log('AUDIT NON ÉCRIT (à superviser, S-14) : '.$e['action'].' '.($e['resource'] ?? '').' '.($e['resource_id'] ?? ''));   // jamais silencieux
+            if (! $done) {
+                error_log('AUDIT NON ÉCRIT (à superviser, S-14) : '.$e['action'].' '.($e['resource'] ?? '').' '.($e['resource_id'] ?? ''));
+            }   // jamais silencieux
         }
     }
 }

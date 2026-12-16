@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Core\Http\Middleware;
 
 use App\Modules\Core\Http\SecurityHeaders;
@@ -11,7 +12,10 @@ class ApiHeaders
     public function handle(Request $request, Closure $next)
     {
         $r = $next($request);
-        foreach (SecurityHeaders::api() as $k => $v) $r->headers->set($k, $v);
+        foreach (SecurityHeaders::api() as $k => $v) {
+            $r->headers->set($k, $v);
+        }
+
         return $r;
     }
 }

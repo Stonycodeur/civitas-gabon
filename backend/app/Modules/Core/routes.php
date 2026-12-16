@@ -1,21 +1,22 @@
 <?php
+
 use App\Modules\Access\Http\AccessController as Access;
 use App\Modules\Archives\Http\ArchiveController as Arch;
 use App\Modules\Citizens\Http\CitizenController as Citizen;
 use App\Modules\Civil\Http\BirthController as Birth;
 use App\Modules\Civil\Http\EventController as Ev;
-use App\Modules\Finance\Http\FinanceController as Fin;
-use App\Modules\Finance\Http\StatsController as Stats;
-use App\Modules\Municipal\Http\MunicipalController as Mun;
-use App\Modules\Reports\Http\CommsController as Comms;
-use App\Modules\Reports\Http\ReportController as Rep;
 use App\Modules\Documents\Http\DocumentController as Doc;
 use App\Modules\Establishments\Http\EstablishmentController as Est;
+use App\Modules\Finance\Http\FinanceController as Fin;
+use App\Modules\Finance\Http\StatsController as Stats;
 use App\Modules\Iam\Http\AuthController;
 use App\Modules\Iam\Http\DeviceController;
 use App\Modules\Iam\Http\SetupController;
+use App\Modules\Municipal\Http\MunicipalController as Mun;
 use App\Modules\Portal\Http\PredeclarationController as Pre;
 use App\Modules\Portal\Http\UssdController;
+use App\Modules\Reports\Http\CommsController as Comms;
+use App\Modules\Reports\Http\ReportController as Rep;
 use App\Modules\Sync\Http\SyncController as Sync;
 use App\Modules\Territories\Http\TerritoryController;
 use Illuminate\Support\Facades\Route;

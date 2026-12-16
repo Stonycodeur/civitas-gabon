@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Modules\Core\Http\Middleware;
 
 use App\Modules\Audit\AuditLogger;
@@ -15,9 +16,11 @@ class RequirePermission
         foreach ($codes as $c) {
             if (! in_array($c, $granted, true)) {
                 AuditLogger::log($request, 'authz.denied', $request->path(), null, null, ['permission' => $c]);
+
                 return response()->json(['code' => 'ACCES_REFUSE', 'message' => 'Vous n\'avez pas le droit d\'effectuer cette action.'], 403);
             }
         }
+
         return $next($request);
     }
 }
