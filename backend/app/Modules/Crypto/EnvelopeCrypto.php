@@ -60,7 +60,7 @@ final class EnvelopeCrypto
                 }
             }
 
-return $v;
+            return $v;
         };
 
         return json_encode($sort($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

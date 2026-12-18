@@ -12,8 +12,8 @@ trait MapsDatabaseErrors
         try {
             return $f();
         } catch (QueryException $e) {
-            $state = $e->errorInfo[0] ?? '';
-            $msg = preg_match('/ERROR:\s+(.+?)(\n|$)/', $e->errorInfo[2] ?? '', $m) ? $m[1] : 'Opération impossible.';
+            $state = (string) ($e->errorInfo[0] ?? '');
+            $msg = preg_match('/ERROR:\s+(.+?)(\n|$)/', (string) ($e->errorInfo[2] ?? ''), $m) ? $m[1] : 'Opération impossible.';
             $map = ['CV001' => [422, 'ETAT_INVALIDE'], 'CV002' => [403, 'ACCES_REFUSE'], 'CV003' => [403, 'SEPARATION_DES_TACHES'],
                 'CV004' => [422, 'INFORMATION_REQUISE'], 'CV005' => [409, 'DOSSIER_CLOS'], '23514' => [422, 'DONNEES_INVALIDES']];
             if (isset($map[$state])) {

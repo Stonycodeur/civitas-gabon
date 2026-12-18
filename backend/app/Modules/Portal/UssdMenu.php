@@ -115,6 +115,10 @@ final class UssdMenu
         return strlen($s) > $n ? substr($s, 0, $n) : $s;
     }
 
+    /**
+     * @param  ?array<string,string>  $submission
+     * @return array{message:string,end:bool,submission:?array<string,string>,track:?string}
+     */
     private static function out(string $m, bool $end, ?array $submission = null, ?string $track = null): array
     {
         return ['message' => $m, 'end' => $end, 'submission' => $submission, 'track' => $track];

@@ -38,7 +38,7 @@ class UssdController extends Controller
             return $this->reply('END Numero invalide.');
         }
 
-        $communes = array_map(fn ($e) => ['id' => $e->r_id, 'name' => $e->r_name], DB::select('select * from portal.public_establishments()'));
+        $communes = array_values(array_map(fn ($e) => ['id' => (string) $e->r_id, 'name' => (string) $e->r_name], DB::select('select * from portal.public_establishments()')));
         $res = UssdMenu::respond((string) ($d['text'] ?? ''), $communes);
 
         if ($res['track'] !== null) {

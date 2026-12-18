@@ -26,7 +26,7 @@ class BirthSealer
             $o[$prefix.$k] = $v;
         }
 
-return $o;
+        return $o;
     }
 
     public function payload(array $d): array

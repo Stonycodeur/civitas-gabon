@@ -23,6 +23,8 @@ jobs:
             test -f "$f" || { echo "Manquant: $f"; exit 1; }; done
       - name: Audit statique PHP/Blade (classes non importées, méthodes, variables de vues)
         run: python3 infra/audit/php_static_audit.py
+      - name: File d'envoi hors connexion (requête et schéma lus dans le code Dart, exécutés avec SQLite)
+        run: python3 infra/audit/outbox_test.py
       - name: Audit du portail (poids, CSP, accessibilité, contrastes WCAG)
         run: python3 infra/audit/portal_audit.py
       - name: Aucun .env versionné
@@ -116,7 +118,8 @@ jobs:
         env: { DB_DATABASE: civitas }
       - run: vendor/bin/pint --test
         working-directory: backend
-      - run: vendor/bin/phpstan analyse --memory-limit=1G
+      # format compact (une erreur par ligne) : plus facile à relire et à copier
+      - run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=raw
         working-directory: backend
       - run: vendor/bin/pest
         working-directory: backend

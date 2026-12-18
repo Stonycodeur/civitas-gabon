@@ -45,10 +45,13 @@ class LocalDb {
       [o.opId, o.idempotencyKey, o.nonce, o.clientTs, o.action, o.entityId, o.baseVersion, jsonEncode(o.payload), o.signature]);
 
   /// Opérations à envoyer, dans l'ordre ; les dossiers en conflit/rejet bloquent leurs opérations suivantes (jamais d'écrasement silencieux).
+  /// Au plus UNE opération par dossier et par lot, la plus ancienne : un conflit signalé par le serveur sur la première retient les suivantes (jamais envoyées),
+  /// et une opération en attente d'un nouvel essai retient les suivantes du même dossier (ordre préservé).
   List<OutboxOp> pending(int nowMs, int limit) => db.select('''
-      SELECT * FROM outbox WHERE status = 'PENDING' AND next_attempt_at <= ?
-        AND entity_id NOT IN (SELECT entity_id FROM outbox WHERE status IN ('CONFLICT','REJECTED','QUARANTINED'))
-      ORDER BY seq LIMIT ?''', [nowMs, limit]).map((r) => OutboxOp(r['seq'] as int, r['op_id'] as String, r['idempotency_key'] as String, r['nonce'] as String,
+      SELECT o.* FROM outbox o WHERE o.status = 'PENDING' AND o.next_attempt_at <= ?
+        AND o.entity_id NOT IN (SELECT entity_id FROM outbox WHERE status IN ('CONFLICT','REJECTED','QUARANTINED'))
+        AND o.seq = (SELECT MIN(p.seq) FROM outbox p WHERE p.entity_id = o.entity_id AND p.status = 'PENDING')
+      ORDER BY o.seq LIMIT ?''', [nowMs, limit]).map((r) => OutboxOp(r['seq'] as int, r['op_id'] as String, r['idempotency_key'] as String, r['nonce'] as String,
       r['client_ts'] as String, r['action'] as String, r['entity_id'] as String, r['base_version'] as int?,
       jsonDecode(r['payload'] as String) as Map<String, dynamic>, r['signature'] as String, r['attempts'] as int)).toList();
 
