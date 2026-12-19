@@ -1,0 +1,22 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+parameters:
+    level: 8
+    paths: [app]
+    # Dette technique CONSIGNÉE (docs/DECISIONS.md, D-079) : on garde le niveau 8 (nullité, types d'arguments et de retour, méthodes et fonctions inexistantes)
+    # mais on n'ignore, PAR CATÉGORIE, que deux familles à traiter progressivement :
+    ignoreErrors:
+        # 1. Annotations de types incomplètes (niveau 6) : retours de méthodes de contrôleurs, tableaux sans type de valeur, paramètres non typés.
+        - identifier: missingType.return
+        - identifier: missingType.parameter
+        - identifier: missingType.property
+        - identifier: missingType.iterableValue
+        # 2. L'utilisateur authentifié est un GenericUser construit par le garde « civitas » (propriétés dynamiques : id, establishment_id, establishment_path…),
+        #    alors que Larastan suppose le modèle App\Models\User de Laravel.
+        -
+            identifier: property.notFound
+            message: '#App\\Models\\User#'
+        -
+            identifier: property.nonObject
+            message: '#App\\Models\\User\|null#'
+    reportUnmatchedIgnoredErrors: false

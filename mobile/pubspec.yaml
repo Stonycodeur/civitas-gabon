@@ -1,0 +1,21 @@
+name: civitas_agent
+description: Application des agents CIVITAS-GABON (Offline-First, base locale chiffrée SQLCipher).
+publish_to: none
+version: 0.4.0+1
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter: { sdk: flutter }
+  http: ^1.2.0
+  sqlite3: ^2.4.0
+  sqlcipher_flutter_libs: ^0.6.1     # fournit SQLCipher : la base refuse de s'ouvrir sans chiffrement
+  cryptography: ^2.7.0               # Ed25519 (aucune cryptographie maison)
+  crypto: ^3.0.3
+  flutter_secure_storage: ^9.2.0     # Keystore Android / Keychain iOS
+  uuid: ^4.4.0
+  path_provider: ^2.1.0
+  path: ^1.9.0
+dev_dependencies:
+  flutter_test: { sdk: flutter }
+  flutter_lints: ^4.0.0
+flutter: { uses-material-design: true }
