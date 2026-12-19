@@ -87,8 +87,8 @@ class CoreServiceProvider extends ServiceProvider
         Route::aliasMiddleware('perm', RequirePermission::class);
         Route::aliasMiddleware('api.headers', ApiHeaders::class);
         // Limitation de débit par IP, par compte et par route (cahier 10.8, S-18). Les limiteurs numériques (throttle:N,M) restent par IP + route.
-        RateLimiter::for('api', fn (Request $r) => [Limit::perMinute(240)->by(RateLimitKeys::api($r->user()?->id, $r->ip())), Limit::perMinute(900)->by(RateLimitKeys::apiIp($r->ip()))]);
-        RateLimiter::for('login', fn (Request $r) => [Limit::perMinute(5)->by(RateLimitKeys::login($r->ip(), (string) $r->input('email'))), Limit::perMinute(30)->by(RateLimitKeys::loginIp($r->ip()))]);
+        RateLimiter::for('api', fn (Request $r) => [Limit::perMinute(240)->by(RateLimitKeys::api(($u = $r->user()) ? (string) $u->getAuthIdentifier() : null, (string) $r->ip())), Limit::perMinute(900)->by(RateLimitKeys::apiIp((string) $r->ip()))]);
+        RateLimiter::for('login', fn (Request $r) => [Limit::perMinute(5)->by(RateLimitKeys::login((string) $r->ip(), (string) $r->input('email'))), Limit::perMinute(30)->by(RateLimitKeys::loginIp((string) $r->ip()))]);
         $this->loadRoutesFrom(__DIR__.'/routes.php');
         $this->loadRoutesFrom(__DIR__.'/../Portal/routes.php');
     }
